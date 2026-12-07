@@ -117,7 +117,7 @@ system = "local"
   "profile": "local",
   "hostname": "titan",
   "user": "gtex62",
-  "os": { "name": "Linux Mint 22.3", "codename": "ZENA", "version_id": "22.3" },
+  "os": { "name": "Linux Mint 22.3", "codename": "ZENA", "version_id": "22.3", "root_birth_ts": 1765959814 },
   "kernel": { "release": "7.0.0-31-G", "release_full": "7.0.0-31-generic" },
   "uptime_seconds": 7722,
   "uptime_display": "02:08:42",
@@ -136,6 +136,11 @@ system = "local"
   "refs": { "processes": "processes.json", "storage": "storage.json", "status": "status.json" }
 }
 ```
+
+`os.root_birth_ts` (added 2026-12-07) is the root filesystem's birth time in epoch seconds
+(`stat -c %W /`), a stand-in for the OS install date; consumers compute the age themselves.
+It is `0` when the filesystem or kernel does not record a birth time, so treat `0` as
+unknown. Added for tech-hud-e's `SYS` panel and open to any suite.
 
 `kernel.release` abbreviates `-generic` to `-G` for OSA's compact display convention;
 `kernel.release_full` (added 2026-07-19) carries the raw `uname -r` for consumers that

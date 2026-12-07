@@ -242,6 +242,12 @@ num_or() {
   esac
 }
 
+# Birth time of the root filesystem (epoch seconds), a good stand-in for the OS
+# install date. 0 when the filesystem or kernel does not record it.
+read_root_birth_ts() {
+  stat -c %W / 2>/dev/null || true
+}
+
 storage_row_json() {
   local label="$1"
   local kind="$2"
@@ -313,6 +319,9 @@ if [[ -n "${UPTIME_SECONDS:-}" ]]; then
   UPTIME_DISPLAY="$(human_uptime "$UPTIME_SECONDS")"
 fi
 
+ROOT_BIRTH_TS="$(read_root_birth_ts || true)"
+ROOT_BIRTH_TS="$(num_or "${ROOT_BIRTH_TS:-}" 0)"
+
 HOSTNAME_VALUE="$(uname -n 2>/dev/null | normalize_spaces || true)"
 USER_VALUE="$(id -un 2>/dev/null | normalize_spaces || true)"
 KERNEL_RELEASE_FULL="$(uname -r 2>/dev/null || true)"
@@ -378,6 +387,7 @@ jq -n \
   --arg user_name "$USER_VALUE" \
   --arg kernel_release_full "$KERNEL_RELEASE_FULL" \
   --argjson uptime_seconds "${UPTIME_SECONDS:-0}" \
+  --argjson root_birth_ts "$ROOT_BIRTH_TS" \
   --argjson cpu_usage "$CPU_USAGE" \
   --argjson cpu_temp "$CPU_TEMP" \
   --argjson mem_used "$MEM_USED_BYTES" \
@@ -396,7 +406,8 @@ jq -n \
     os:{
       name:$os_name,
       codename:$os_codename,
-      version_id:$os_version_id
+      version_id:$os_version_id,
+      root_birth_ts:$root_birth_ts
     },
     kernel:{
       release:$kernel_release,
