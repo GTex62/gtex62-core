@@ -18,7 +18,28 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
-## Unreleased
+## 0.21.0 — 2026-12-08
+
+Core support for `gtex62-tech-hud-e`: the local UTC offset and the OS install age in `current.json`, and a calendar event list that core now generates itself. Also a
+bootstrap fix for installs with more than one suite, the pfBlockerNG IP block count on pfSense 2.9.0, and optional AirGradient Home Assistant export columns. Minor bump: new
+fields in the time and system `current.json`; nothing to migrate.
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. If you installed more than one suite before this release, run `~/.config/conky/gtex62-core/bin/gtex62-core-bootstrap-runtime` once to repair their
+bindings. If you use the AirGradient HA export, copy the new timer over:
+
+```bash
+cp ~/.config/conky/gtex62-core/systemd/user/gtex62-airgradient-ha-export.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+```
+
+Display side: `gtex62-tech-hud-e` 0.1.0 uses the new time and system fields and the generated event list.
 
 **time: the local UTC offset is now in `current.json` (2026-12-07).** New field `local.offset_min`: the local offset from UTC in minutes (`-360` for CST), so a suite no longer needs `date +%z` for it. Additive. Added for tech-hud-e's 24-hour bezel.
 
