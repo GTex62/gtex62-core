@@ -36,3 +36,8 @@ optional = []
 
 [suite_cache]
 namespaces = ["msc"]
+
+# VLAN flow arcs window. Off by default; needs a pfSense router. To show it, set
+# this to true and set ifaces = true under [providers.pfsense] in core.toml.
+[panels]
+pfsense = false
