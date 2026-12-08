@@ -743,6 +743,13 @@ pollutant. Residual limit: readings are hourly and can be up to 2 hours old.
   candidates); see the "Observations" section of the advisor document.
 - The outdoor trend columns are seeded at start from AirNow's `aq/data` (28 hours) and OpenWeather's history, then kept by the air
   provider's own readings; a source that is down leaves its pollutants `--` until its next try (see `env-provider-status.md`).
+- To revisit: when the HA export runs. It runs at boot plus 2.5 minutes and once a day, so stopping and restarting the suite (2026-12-08, while working on another suite) leaves the 1H column `--` for up to an hour, because
+  the provider only collects while a suite runs. The user's idea: many `--` cells could trigger the export. Points to settle:
+  - Trigger on the cause, not the dashes. A `--` also appears when the comparison value was zero (PM2.5 and PM10 often read 0.0, and a percent change from zero is undefined), and an export cannot fill that.
+    The simpler condition is a gap: the provider starts and its newest stored sample is older than some minutes, or the bin one hour back is missing.
+  - Limit how often (for example once an hour), start it without waiting (`systemctl --user start --no-block gtex62-airgradient-ha-export.service`), and do nothing where the unit is not installed or `use_ha_export` is off.
+  - Alternative: run the timer more often. Simpler, but it copies and reads the HA database all day for a gap that is rare.
+  - Not built. By hand today: `systemctl --user start gtex62-airgradient-ha-export.service` (filled 1H within about a minute on 2026-12-08).
 - A second sensor (a downstairs room, planned): the suite binds one `airgradient` profile today. The provider and the export
   already work per profile; the open questions are how the advisor should combine two rooms and how OSA, Doctor and the
   launcher should show a second profile.
