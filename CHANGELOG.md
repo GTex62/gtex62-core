@@ -20,6 +20,8 @@ this file and has not been backfilled — see each domain's own
 
 ## Unreleased
 
+**time: the local UTC offset is now in `current.json` (2026-12-07).** New field `local.offset_min`: the local offset from UTC in minutes (`-360` for CST), so a suite no longer needs `date +%z` for it. Additive. Added for tech-hud-e's 24-hour bezel.
+
 **bootstrap: each suite binding now gets its own suite's folder (2026-12-07).** `gtex62-core-bootstrap-runtime` wrote every `suites/<id>.toml` with the folder of whichever suite ran it (or `gtex62-osa` when run by hand), so on a fresh install a second suite could launch the first one's windows. A binding now uses the passed suite folder only if its `suite.toml` has that `suite_id`, else a neighboring folder that does (the standard folder name wins over copies); a suite that is not installed gets no binding.
 **If you installed more than one suite before this change,** run `~/.config/conky/gtex62-core/bin/gtex62-core-bootstrap-runtime` once. A binding whose folder holds a different suite is repaired: only `suite_repo` and `suite_manifest` change, after a `.bak-<time>` copy. A missing folder, or one with no `suite.toml`, is reported and left alone. Test: `tests/bootstrap/run-tests.sh`.
 

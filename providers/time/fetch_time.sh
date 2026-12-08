@@ -123,6 +123,7 @@ payload = {
         "zone": local_now.strftime("%Z").upper(),
         "time": local_now.strftime("%H:%M:%S"),
         "date": local_now.strftime("%a, %b %d, %Y").upper(),
+        "offset_min": int(local_now.utcoffset().total_seconds() // 60),
     },
     "rows": rows,
 }

@@ -5,6 +5,7 @@ suite_manifest = "__SUITE_REPO__/suite.toml"
 enabled = true
 
 [profiles]
+time = "local"
 system = "local"
 network = "local"
 net = "local"
@@ -22,6 +23,7 @@ pfsense = "main_router"
 # gtex62-tech-hud-e/docs/phase1-decisions.md.
 [domains]
 required = [
+  "time",
   "system",
   "network",
   "net",
