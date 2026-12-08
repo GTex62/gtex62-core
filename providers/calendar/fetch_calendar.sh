@@ -89,6 +89,14 @@ if [[ "$EVENT_CACHE_FILE" == "$DEFAULT_EVENT_CACHE" && ! -s "$EVENT_CACHE_FILE" 
   cp "$LEGACY_EVENT_CACHE" "$EVENT_CACHE_FILE"
 fi
 
+# Rebuild core's own event list so it never runs out. A custom [events]
+# cache_file belongs to the user and is left alone; if generation fails (no
+# PyEphem), whatever file is already there is still used.
+if [[ "$EVENT_CACHE_FILE" == "$DEFAULT_EVENT_CACHE" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  python3 "$SCRIPT_DIR/generate_events.py" "$EVENT_CACHE_FILE" "$TIMEZONE" 2>/dev/null || true
+fi
+
 TMP_EVENTS="$TMP_DIR/calendar_events_${PROFILE_ID}.tmp"
 TMP_SEASONAL="$TMP_DIR/calendar_seasonal_${PROFILE_ID}.tmp"
 

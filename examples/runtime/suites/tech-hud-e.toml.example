@@ -37,7 +37,9 @@ optional = []
 [suite_cache]
 namespaces = ["msc"]
 
-# VLAN flow arcs window. Off by default; needs a pfSense router. To show it, set
-# this to true and set ifaces = true under [providers.pfsense] in core.toml.
+# Optional windows; set to true to show one. pfsense (VLAN flow arcs) needs a
+# pfSense router and ifaces = true under [providers.pfsense] in core.toml.
+# notes shows ~/Documents/conky-notes-tech.txt.
 [panels]
 pfsense = false
+notes = false
