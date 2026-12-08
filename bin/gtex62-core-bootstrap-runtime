@@ -24,26 +24,174 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-install_template() {
-  local src="$1"
-  local rel="${src#"$SRC_DIR/"}"
-  local dest_rel="${rel%.example}"
-  local dest="$RUNTIME_ROOT/$dest_rel"
+# A suite binding (suites/<id>.toml) must carry its own suite's folder, whoever
+# runs the bootstrap. That folder is the one passed in, if its suite.toml has the
+# right suite_id, and otherwise a neighbor of it or of core that does.
+[[ -d "$SUITE_DIR" ]] && SUITE_DIR="$(cd "$SUITE_DIR" && pwd)"
+SUITE_ROOTS=()
+[[ -d "$SUITE_DIR" ]] && SUITE_ROOTS+=("$(dirname "$SUITE_DIR")")
+SUITE_ROOTS+=("$(dirname "$CORE_DIR")")
+
+# First `key = value` in a TOML file without its quotes, or nothing.
+toml_value() {
+  [[ -f "$1" ]] || return 0
+  awk -v key="$2" '
+    $0 ~ "^[[:space:]]*" key "[[:space:]]*=" {
+      v = substr($0, index($0, "=") + 1)
+      if (match(v, /"[^"]*"/)) v = substr(v, RSTART + 1, RLENGTH - 2)
+      else { sub(/#.*/, "", v); gsub(/^[[:space:]]+|[[:space:]]+$/, "", v) }
+      print v
+      exit
+    }
+  ' "$1"
+}
+
+# Sets FOUND_REPO. Returns 1 if the suite is not installed, 2 if several folders
+# hold it and none has the suite's standard name.
+find_suite_repo() {
+  local id="$1" name="$2" root dir real
+  local -a matches=()
+  local -A seen=()
+  FOUND_REPO=""
+
+  if [[ -d "$SUITE_DIR" && "$(toml_value "$SUITE_DIR/suite.toml" suite_id)" == "$id" ]]; then
+    FOUND_REPO="$SUITE_DIR"
+    return 0
+  fi
+
+  for root in "${SUITE_ROOTS[@]}"; do
+    for dir in "$root"/*/; do
+      dir="${dir%/}"
+      [[ "$(toml_value "$dir/suite.toml" suite_id)" == "$id" ]] || continue
+      real="$(cd "$dir" && pwd -P)"
+      [[ -z "${seen[$real]:-}" ]] || continue
+      seen[$real]=1
+      matches+=("$dir")
+    done
+  done
+
+  for dir in "${matches[@]}"; do
+    if [[ "${dir##*/}" == "$name" ]]; then
+      FOUND_REPO="$dir"
+      return 0
+    fi
+  done
+  case "${#matches[@]}" in
+    0) return 1 ;;
+    1) FOUND_REPO="${matches[0]}" ;;
+    *) return 2 ;;
+  esac
+}
+
+# A path made safe to use as a sed replacement.
+sed_value() { printf '%s' "$1" | sed 's/[&|\\]/\\&/g'; }
+
+write_template() {
+  local src="$1" dest="$2" repo="$3"
 
   mkdir -p "$(dirname "$dest")"
+  sed \
+    -e "s|__HOME__|$(sed_value "$HOME")|g" \
+    -e "s|__RUNTIME_ROOT__|$(sed_value "$RUNTIME_ROOT")|g" \
+    -e "s|__SUITE_REPO__|$(sed_value "$repo")|g" \
+    "$src" > "$dest"
+  printf 'write %s\n' "$dest"
+}
 
-  if [[ -e "$dest" && "$FORCE" -ne 1 ]]; then
+# An existing binding is changed in one case only: its suite_repo holds a
+# different suite and the right folder is known. Earlier versions of this script
+# wrote such paths. Only suite_repo and suite_manifest are rewritten, after a
+# backup. Anything else that looks wrong is reported and left alone.
+check_binding() {
+  local dest="$1" id="$2" name="$3"
+  local current current_id="" problem="" backup tmp
+
+  current="$(toml_value "$dest" suite_repo)"
+  if [[ -n "$current" ]]; then
+    if [[ ! -d "$current" ]]; then
+      problem="suite_repo folder not found: $current"
+    elif [[ ! -f "$current/suite.toml" ]]; then
+      problem="no suite.toml in suite_repo: $current"
+    else
+      current_id="$(toml_value "$current/suite.toml" suite_id)"
+      if [[ -z "$current_id" ]]; then
+        problem="no suite_id in $current/suite.toml"
+      elif [[ "$current_id" != "$id" ]]; then
+        problem="suite_repo holds suite '$current_id', not '$id': $current"
+      fi
+    fi
+  fi
+
+  if [[ -z "$problem" ]]; then
     printf 'skip  %s\n' "$dest"
     return
   fi
 
-  sed \
-    -e "s|__HOME__|$HOME|g" \
-    -e "s|__RUNTIME_ROOT__|$RUNTIME_ROOT|g" \
-    -e "s|__SUITE_REPO__|$SUITE_DIR|g" \
-    "$src" > "$dest"
+  find_suite_repo "$id" "$name" || true
+  if [[ -z "$current_id" || "$current_id" == "$id" || -z "$FOUND_REPO" ]]; then
+    printf 'warn  %s: %s\n' "$dest" "$problem" >&2
+    [[ -z "$FOUND_REPO" ]] || printf '      suite %s was found at %s; edit the file if that is the one you want\n' "$id" "$FOUND_REPO" >&2
+    return
+  fi
 
-  printf 'write %s\n' "$dest"
+  tmp="$(mktemp)"
+  OLD="$current" NEW="$FOUND_REPO" awk '
+    function replace(value) {
+      match($0, /"[^"]*"/)
+      $0 = substr($0, 1, RSTART) value substr($0, RSTART + RLENGTH - 1)
+    }
+    function quoted() {
+      return match($0, /"[^"]*"/) ? substr($0, RSTART + 1, RLENGTH - 2) : ""
+    }
+    /^[[:space:]]*suite_repo[[:space:]]*=/ && quoted() == ENVIRON["OLD"] { replace(ENVIRON["NEW"]) }
+    /^[[:space:]]*suite_manifest[[:space:]]*=/ && quoted() == ENVIRON["OLD"] "/suite.toml" { replace(ENVIRON["NEW"] "/suite.toml") }
+    { print }
+  ' "$dest" > "$tmp"
+
+  if [[ "$(toml_value "$tmp" suite_repo)" != "$FOUND_REPO" ]]; then
+    rm -f "$tmp"
+    printf 'warn  %s: %s (could not rewrite it; edit by hand)\n' "$dest" "$problem" >&2
+    return
+  fi
+
+  backup="$dest.bak-$(date +%Y%m%d-%H%M%S)"
+  cp -p "$dest" "$backup"
+  cat "$tmp" > "$dest"
+  rm -f "$tmp"
+  printf 'fix   %s: %s\n      now %s (backup: %s)\n' "$dest" "$problem" "$FOUND_REPO" "$backup"
+}
+
+install_template() {
+  local src="$1"
+  local rel="${src#"$SRC_DIR/"}"
+  local dest="$RUNTIME_ROOT/${rel%.example}"
+  local id="" name="" status=0
+
+  if [[ "$rel" == suites/* ]]; then
+    id="$(toml_value "$src" suite_id)"
+    name="$(toml_value "$src" name)"
+  fi
+
+  if [[ -e "$dest" && "$FORCE" -ne 1 ]]; then
+    if [[ -n "$id" ]]; then
+      check_binding "$dest" "$id" "$name"
+    else
+      printf 'skip  %s\n' "$dest"
+    fi
+    return
+  fi
+
+  if [[ -z "$id" ]]; then
+    write_template "$src" "$dest" "$SUITE_DIR"
+    return
+  fi
+
+  find_suite_repo "$id" "$name" || status=$?
+  case "$status" in
+    0) write_template "$src" "$dest" "$FOUND_REPO" ;;
+    1) printf 'skip  %s (suite %s is not installed)\n' "$dest" "$id" ;;
+    *) printf 'warn  %s: not written; several folders hold suite %s and none is named %s\n' "$dest" "$id" "$name" >&2 ;;
+  esac
 }
 
 if [[ ! -d "$SRC_DIR" ]]; then
@@ -51,14 +199,7 @@ if [[ ! -d "$SRC_DIR" ]]; then
   exit 1
 fi
 
-suite_present=0
-[[ -n "$SUITE_DIR" && -d "$SUITE_DIR" ]] && suite_present=1
-
 while IFS= read -r -d '' file; do
-  if [[ "$suite_present" -ne 1 && "$file" == "$SRC_DIR/suites/"* ]]; then
-    printf 'skip  %s (no suite dir; pass --suite-dir to install suite templates)\n' "$file"
-    continue
-  fi
   install_template "$file"
 done < <(find "$SRC_DIR" -type f -name '*.example' -print0 | sort -z)
 

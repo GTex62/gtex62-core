@@ -20,6 +20,9 @@ this file and has not been backfilled — see each domain's own
 
 ## Unreleased
 
+**bootstrap: each suite binding now gets its own suite's folder (2026-12-07).** `gtex62-core-bootstrap-runtime` wrote every `suites/<id>.toml` with the folder of whichever suite ran it (or `gtex62-osa` when run by hand), so on a fresh install a second suite could launch the first one's windows. A binding now uses the passed suite folder only if its `suite.toml` has that `suite_id`, else a neighboring folder that does (the standard folder name wins over copies); a suite that is not installed gets no binding.
+**If you installed more than one suite before this change,** run `~/.config/conky/gtex62-core/bin/gtex62-core-bootstrap-runtime` once. A binding whose folder holds a different suite is repaired: only `suite_repo` and `suite_manifest` change, after a `.bak-<time>` copy. A missing folder, or one with no `suite.toml`, is reported and left alone. Test: `tests/bootstrap/run-tests.sh`.
+
 **system: OS install age is now in `current.json` (2026-12-07).** New field `os.root_birth_ts`: the root filesystem's birth time in epoch seconds (`stat -c %W /`), or `0` where it is not recorded. Suites compute the age themselves. Additive, so existing consumers are unaffected. Added for tech-hud-e's SYS panel.
 
 **airgradient: a windows-open helper in the HA export (2026-11-19, optional).** `[ha_export] windows_open = "input_boolean.office_windows_open"` (or `--windows-open`) adds a `windows_open` column (1 = on, 0 = off, blank before the helper's first state or while it is unavailable) to `indoor_1min.csv` and writes `windows_open.csv`

@@ -304,11 +304,15 @@ Core-only bootstrap (no suite installed):
 scripts/bootstrap-runtime-root.sh
 ```
 
-Builds `~/.config/gtex62-core/` standalone, with no suite dir passed — suite-specific
-templates (e.g. `suites/osa.toml`) are skipped automatically when no suite is
-present. Use this for a core-only setup, or for a future core-native suite before
-its own bootstrap wrapper exists. Pass `--suite-dir <path>` (as suite wrappers do)
-to also install that suite's binding.
+Builds `~/.config/gtex62-core/`. Use this for a core-only setup, or for a future
+core-native suite before its own bootstrap wrapper exists.
+
+Suite bindings (`suites/<id>.toml`) are written only for installed suites, each with
+its own folder: the one passed with `--suite-dir` (as suite wrappers do) if its
+`suite.toml` has that `suite_id`, else a neighbor of it or of core that does.
+Existing files are not overwritten without `--force`, with one exception: a binding
+whose `suite_repo` holds a different suite has its two path lines repaired, after a
+backup. Other bad paths are only reported.
 
 Core launcher:
 

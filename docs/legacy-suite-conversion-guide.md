@@ -974,7 +974,8 @@ end
 
 The wrapper delegates to core bootstrap with `--suite-dir` (there is no `--suite` flag on the
 bootstrap; `--suite <id>` belongs to the *launcher*). Bootstrap never overwrites an existing
-file unless `--force` is passed.
+file unless `--force` is passed. The one exception is a `suites/<id>.toml` whose `suite_repo`
+holds a different suite: its two path lines are repaired, after a backup.
 
 ```bash
 #!/usr/bin/env bash
@@ -991,7 +992,8 @@ export CONKY_SUITE_DIR="$SUITE_DIR"
 ```
 
 It installs, from `examples/runtime/`: `core.toml`, `site.toml`, `devices.toml`, every domain
-profile, and `suites/<id>.toml` if a template exists for the suite. If the suite has no core
+profile, and a `suites/<id>.toml` for each installed suite that has a template (matched by the
+`suite_id` in its `suite.toml`). If the suite has no core
 template, the wrapper must also write `suites/<id>.toml` itself (clean-suite-e's
 `bootstrap-runtime.sh`, §2.2) and create the suite-local cache directories it really uses
 (`$CACHE_ROOT/suites/<id>/<ns>`, `$CACHE_ROOT/runtime/pids`).
