@@ -84,7 +84,7 @@ for the outdoor readings. Minor bump: new fields in the airgradient `status.json
 ### Upgrading
 
 ```bash
-cd ~/.config/gtex62-core
+cd ~/.config/conky/gtex62-core
 git pull
 ```
 
@@ -116,7 +116,7 @@ from AirNow's and OpenWeather's history at start. Minor bump: a new optional pro
 ### Upgrading
 
 ```bash
-cd ~/.config/gtex62-core
+cd ~/.config/conky/gtex62-core
 git pull
 ```
 
@@ -142,7 +142,7 @@ Minor bump: a new optional helper, new profile keys and new fields in the air ca
 ### Upgrading
 
 ```bash
-cd ~/.config/gtex62-core
+cd ~/.config/conky/gtex62-core
 git pull
 ```
 
@@ -170,7 +170,7 @@ panel's DATA line. Minor bump: a new `status.json` field and a new optional prof
 ### Upgrading
 
 ```bash
-cd ~/.config/gtex62-core
+cd ~/.config/conky/gtex62-core
 git pull
 ```
 
@@ -197,7 +197,7 @@ fields and a new optional profile section; nothing to migrate.
 Pull the latest and restart your suite:
 
 ```bash
-cd ~/.config/gtex62-core
+cd ~/.config/conky/gtex62-core
 git pull
 ```
 
