@@ -27,7 +27,7 @@ sections that drift.
 | `gtex62-clean-suite` | `gtex62-clean-suite-e` | Converted — every widget Done in [clean-suite-e-recovery-runbook.md](clean-suite-e-recovery-runbook.md) |
 | `gtex62-tech-hud` | `gtex62-tech-hud-e` | Converted — every widget Done in the suite's `docs/conversion-runbook.md`; Phase 8 run 2026-12-07, final compliance scan pending |
 | `gtex62-lcars` | `gtex62-lcars-e` | Not started |
-| `gtex62-tri-hud` | `gtex62-tri-hud-e` | Not started |
+| `gtex62-tri-hud` | `gtex62-tri-hud-e` | Converted — every panel Done in the suite's `docs/conversion-runbook.md`; Phase 8 and final compliance scan run 2026-12-08 |
 
 Suites built core-native from the start (`gtex62-osa`, `gtex62-sitrep`, `gtex62-doctor`) are
 the best current reference for anything this guide leaves vague — see their `suite.toml`,
@@ -182,7 +182,7 @@ Group panels by functional relationship, not by size:
 ### 1.2 Domain Mapping
 
 Map every legacy data script to a core provider domain. The core owns fetching and
-normalization for the 21 domains below (all under `providers/<domain>/`, all writing
+normalization for the 22 domains below (all under `providers/<domain>/`, all writing
 `~/.cache/gtex62-core/shared/<domain>/<profile>/` — `pihole`, `pfblockerng`, `router` and
 `ap` are sub-caches inside the `pfsense` tree, not domains of their own). Exact schemas live in
 each domain's status/reference doc; the Appendix lists the files.
@@ -197,6 +197,7 @@ each domain's status/reference doc; the Appendix lists the files.
 | `solar` | UV index, shortwave radiation | Replaces `solar_fetch.sh` / `solar_derive.py` / `solar_read.py` |
 | `astro` | Sun/moon events, altitude/azimuth, rise/set | Replaces `sky_update.py`, `moon_times.sh`. **Not the same domain as `orb`** |
 | `orb` | Sun/moon/planet ephemeris as `ephemeris.vars` | OSA's ORB panel. Pick `astro` or `orb` per widget — see [astro-provider-status.md](astro-provider-status.md) |
+| `airgradient` | AirGradient ONE indoor air monitor and ventilation advisor | Opt-in (dual-gated). See [airgradient-provider-design.md](airgradient-provider-design.md) |
 
 #### Machine, time and calendar
 
@@ -204,7 +205,7 @@ each domain's status/reference doc; the Appendix lists the files.
 | ----------- | ------ | ----- |
 | `system` | CPU/RAM/GPU live telemetry, storage, top processes, hostname/kernel | 1s fast-track. Live CPU%/RAM%/GPU are core's job — see §4.2 |
 | `time` | Clock rows: timezone names, times, dates | 1s fast-track. Read from the cache, not `date`, so every suite shows one clock |
-| `calendar` | Events (`events.json`) and seasonal sub-cache (`seasonal.json`) | Replaces `event_update.py` / `seasonal_update.py`. 86400s TTL |
+| `calendar` | Events (`events.json`) and seasonal sub-cache (`seasonal.json`) | Replaces `event_update.py` / `seasonal_update.py`. Season and DST dates are in `events.json`; `seasonal.json` holds only a timestamp and time zone. 86400s TTL |
 
 #### Network and infrastructure
 
@@ -233,7 +234,7 @@ each domain's status/reference doc; the Appendix lists the files.
 - **Universal domains** (`air`, `astro`, `aviation`, `calendar`, `connectivity`, `net`, `network`,
   `solar`, `system`, `time`, `weather`) always run; turn one off with `enabled = false` in its
   profile TOML.
-- **Dual-gated domains** (`vpn`, `ap`, `modem`, `alerts`, `mtr`, `pihole`) run only if the
+- **Dual-gated domains** (`vpn`, `ap`, `modem`, `alerts`, `mtr`, `pihole`, `airgradient`) run only if the
   `core.toml [providers]` flag is true **and** the launching suite's binding file lists the
   domain in `[domains]`. A converted suite that never draws them should simply not list them.
 - **Flag-only** (`media`, the `[providers.pfsense]` sub-flags) — the `core.toml` flag alone decides.
@@ -281,7 +282,7 @@ directories on 2026-09-25; the audit still has to confirm behavior, not just nam
 | `owm_air_fetch.sh`, `atmos_read.py` | lcars, tri-hud | `air` |
 | `solar_fetch.sh`, `solar_derive.py`, `solar_read.py` | lcars, tri-hud | `solar` |
 | `sky_update.py`, `moon_times.sh` | tech-hud, tri-hud | `astro` (or `orb` for planet arcs) |
-| `event_update.py`, `seasonal_update.py` | tech-hud, tri-hud | `calendar` (`events.json`, `seasonal.json`) |
+| `event_update.py`, `seasonal_update.py` | tech-hud, tri-hud | `calendar` (`events.json`, which includes the season and DST dates) |
 | `detect_iface.sh` | tech-hud, tri-hud | `network` |
 | `net_extras.sh`, `wan_ip.sh`, `wan_read.sh` | tech-hud, lcars | `net` (+ `network` for interface state) |
 | `speedtest_snapshot.sh` | lcars, tri-hud | `connectivity` |
@@ -581,7 +582,7 @@ scheme as the default; add alternates as desired.
 | ----- | ------- | ----- |
 | **role3** — `return { default = "amber", palettes = { name = { bg, fg, ink } } }` | OSA, SitRep, Doctor (byte-identical 63-entry catalog) | `palette_format = "role3"` (the role shape) with `palette_catalog_syntax = "nested-table"`. The front doors' `choose_palette` awk reads `default =`, the `palettes = {` block, `-- Group` comment lines as menu headings, and `name = {` entries |
 | **Named-role table** — `palettes["default"] = { bg, fg, ink, dim, accent, ok, warn, err, ... }` | clean-suite-e (2 entries) | Richer roles, but also declared `role3`, so `palette_format` can't tell it apart from the row above — `palette_catalog_syntax = "assigned-keys"` does |
-| **Tone ladder** — `tone0`–`tone4` + `energy`, plus a `tone_modes` table | LCARS (61), tri-hud (60) | Mode (dark/light/alt) is a role-inversion over the ladder, not a separate palette. Converting these means the launcher must also prompt for mode first |
+| **Tone ladder** — `tone0`–`tone4`, plus a `tone_modes` table (LCARS adds `energy`) | LCARS (61), tri-hud (55) | Mode (tri-hud: dark/light; LCARS also alt) is a role-inversion over the ladder, not a separate palette. Converting these means the launcher must also prompt for mode first |
 | None | tech-hud | No catalog exists — designing one is part of its conversion |
 
 **Declare the syntax.** `[theme] palette_catalog_syntax` tells the launcher how to list your
@@ -786,9 +787,9 @@ rebuilt on the `system` provider.
 - **Fast lane** — cadence, not source. Fast domains (`system`, `time`, `net`) are still core
   domains: they refresh at ~1s and the suite reads them each draw tick. Do not bypass them with
   Conky built-ins or shell calls.
-- **Genuine suite-side exceptions**, and only these: interface throughput graphs (a per-second
-  ring buffer of `/sys/class/net/<iface>/statistics` deltas), link `operstate`, media playback
-  position/volume, and other state core has no provider for (§4.3).
+- **Genuine suite-side exceptions**, and only these: live interface throughput meters and
+  graphs (Conky's `${downspeedf}` / `${upspeedf}`, as OSA reads them), link `operstate`, media
+  playback position/volume, and other state core has no provider for (§4.3).
 
 **View-model performance rules** (from OSA and clean-suite-e):
 
