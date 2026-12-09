@@ -18,6 +18,16 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- `system`: a disk that is not mounted now reports zeros in `storage.json`. Its empty mount-point folder reported the root filesystem's size and use under the disk's name, so
+  OSA's `DISK // ... OFFLINE` line never appeared. A path inside a mounted disk (for example in `WD_BLACK_PATH`) now reads as not mounted; use the mount point.
+- `system`: the disk check has a two-second limit, so a network share that stops answering no longer holds up `current.json`.
+
+---
+
 ## 0.21.0 — 2026-12-08
 
 Core support for `gtex62-tech-hud-e`: the local UTC offset and the OS install age in `current.json`, and a calendar event list that core now generates itself. Also a

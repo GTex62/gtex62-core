@@ -248,6 +248,16 @@ read_root_birth_ts() {
   stat -c %W / 2>/dev/null || true
 }
 
+# True if something is mounted at the path. Reads the mount table only, so a
+# network share that has stopped answering cannot block the check.
+is_mounted() {
+  local path="${1%/}"
+  path="${path:-/}"
+  path="${path//\\/\\134}"
+  path="${path// /\\040}"
+  MOUNT_PATH="$path" awk '$2 == ENVIRON["MOUNT_PATH"] { found = 1; exit } END { exit !found }' /proc/self/mounts
+}
+
 storage_row_json() {
   local label="$1"
   local kind="$2"
@@ -265,8 +275,16 @@ storage_row_json() {
       pct="$(awk -v total="$total_kib" -v free="${free_kib:-0}" 'BEGIN { printf "%.0f", ((total - free) / total) * 100 }')"
     fi
   else
-    local df_line
-    df_line="$(df -B1 --output=size,used,avail,pcent "$target" 2>/dev/null | awk 'NR==2 {gsub(/%/, "", $4); print $1 "|" $2 "|" $3 "|" $4}')"
+    # An unmounted target stays all zeros: df on its empty folder would report
+    # the filesystem holding the folder. The time limit keeps a hung share from
+    # stalling the rest of the collector.
+    local df_line="" mount_point="$target"
+    if ! is_mounted "$mount_point" && [[ -L "$mount_point" ]]; then
+      mount_point="$(readlink -f "$mount_point" || true)"
+    fi
+    if is_mounted "$mount_point"; then
+      df_line="$(timeout -k 1 2 df -B1 --output=size,used,avail,pcent "$target" 2>/dev/null | awk 'NR==2 {gsub(/%/, "", $4); print $1 "|" $2 "|" $3 "|" $4}' || true)"
+    fi
     if [[ -n "$df_line" ]]; then
       IFS='|' read -r size used avail pct <<< "$df_line"
     fi

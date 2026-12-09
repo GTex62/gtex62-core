@@ -175,9 +175,16 @@ Known Quirks.
 Always exactly five fixed rows, hardcoded in `write_storage_json()`: `/ROOT` (`/`),
 `/SWAP` (swap, computed from `/proc/meminfo` rather than `df`), `/EFT` (`/boot/efi`),
 `/NAS` (`/mnt/NAS_Data`), `/WD` (`$WD_BLACK_PATH` or `/mnt/WD_Black`). An unmounted target
-still produces its row with all-zero values rather than being omitted — `df` returning
-nothing just leaves `size`/`used`/`avail`/`pct` at their `0` defaults. These are
+still produces its row with all-zero values rather than being omitted. These are
 OSA-specific mount labels, not a generalized filesystem inventory.
+
+"Mounted" means the path is listed in `/proc/self/mounts` (a symlink to a mount point
+counts), so a target must be the mount point itself, not a folder inside it. The check is
+needed because `df` on an unmounted mount-point folder reports the filesystem that holds the
+folder; before it was added, such a row carried the root filesystem's figures. `df` is
+given two seconds (`SIGKILL` a second later), after which the row is zeros: it runs before
+`current.json` is written, so a network share that stops answering would otherwise hold up
+CPU, memory and GPU readings too.
 
 ## `status.json`
 
