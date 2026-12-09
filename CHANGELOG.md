@@ -18,7 +18,19 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
-## Unreleased
+## 0.21.1 — 2026-12-08
+
+Fixes the disk figures in the `system` provider and adds the runtime binding template for the `gtex62-tri-hud-e` suite
+(`examples/runtime/suites/tri-hud-e.toml.example`). Patch bump, nothing to migrate.
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite so its refresh loop runs the new provider script.
 
 ### Fixed
 
