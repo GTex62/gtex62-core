@@ -431,10 +431,6 @@ gtex62-core/
 ## Docs
 
 - [Architecture](docs/architecture.md)
-- [Next Generation Model](docs/next-generation-model.md)
-- [Core-Driven Suite Notes](docs/core-driven-suite-notes.md)
-- [gtex62 Core Rename Roadmap](docs/gtex62-core-rename-roadmap.md)
-- [V1 Audit and OSA Contract](docs/v1-audit-and-osa-contract.md)
 - [System Provider Status](docs/system-provider-status.md)
 - [Astro Provider Status](docs/astro-provider-status.md)
 
