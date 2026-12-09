@@ -461,7 +461,7 @@ cleanup() {
     remove_pidfile_if_value "$pid_file" "$pid"
   done
   # Clean up all conky PID files (single-chassis or multi-chassis)
-  for i in "${!CONKY_PIDS[@]:-}"; do
+  for i in "${!CONKY_PIDS[@]}"; do
     remove_pidfile_if_value "${CONKY_PID_FILES[$i]:-}" "${CONKY_PIDS[$i]:-}"
   done
   remove_pidfile_if_value "$CONKY_PID_FILE" "${CONKY_PID:-}"

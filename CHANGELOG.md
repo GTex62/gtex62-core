@@ -18,6 +18,15 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- Launcher: stopping a suite with two or more windows ended its cleanup with an error and left the launcher's and the windows' PID files behind. The same happened if it stopped
+  before any window had started.
+
+---
+
 ## 0.21.1 — 2026-12-08
 
 Fixes the disk figures in the `system` provider and adds the runtime binding template for the `gtex62-tri-hud-e` suite
