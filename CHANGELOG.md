@@ -18,7 +18,19 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
-## Unreleased
+## 0.21.2 — 2026-12-08
+
+Fixes the launcher's cleanup for suites with more than one window and adds the runtime binding template for the `gtex62-lcars-e` suite
+(`examples/runtime/suites/lcars-e.toml.example`). Patch bump, nothing to migrate.
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite so it runs under the new launcher.
 
 ### Added
 
