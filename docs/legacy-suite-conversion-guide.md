@@ -1109,6 +1109,14 @@ planned); until it lands, port their behavior into the converted suite's own `st
       (Doctor already reports every provider domain — see [doctor-design.md](doctor-design.md))
 - [ ] [suite-conversion-final-scan.md](suite-conversion-final-scan.md) has been run once every
       widget in the runbook is marked Done
+- [ ] The repo has the local, gitignored `.vscode/` set (`settings.json`, `extensions.json`,
+      `conky-stubs.lua`), with the suite's `conky_draw_*` hook in `Lua.diagnostics.globals`
+
+### Publishing
+
+- [ ] Once the repo is on GitHub, add it to `~/.config/conky/github-traffic-repos.json`
+      (clone tracking, maintainer only). GitHub keeps only 14 days of clone history, so do it
+      the same day and the lifetime total is complete (`"complete_lifetime": true`).
 
 ---
 
