@@ -20,6 +20,10 @@ this file and has not been backfilled — see each domain's own
 
 ## Unreleased
 
+### Added
+
+- Runtime binding template for the `gtex62-lcars-e` suite (`examples/runtime/suites/lcars-e.toml.example`).
+
 ### Fixed
 
 - Launcher: stopping a suite with two or more windows ended its cleanup with an error and left the launcher's and the windows' PID files behind. The same happened if it stopped

@@ -26,7 +26,7 @@ sections that drift.
 | ------------ | --------------- | ------ |
 | `gtex62-clean-suite` | `gtex62-clean-suite-e` | Converted — every widget Done in [clean-suite-e-recovery-runbook.md](clean-suite-e-recovery-runbook.md) |
 | `gtex62-tech-hud` | `gtex62-tech-hud-e` | Converted — every widget Done in the suite's `docs/conversion-runbook.md`; Phase 8 run 2026-12-07, final compliance scan pending |
-| `gtex62-lcars` | `gtex62-lcars-e` | Not started |
+| `gtex62-lcars` | `gtex62-lcars-e` | Converted — every panel Done in the suite's `docs/conversion-runbook.md`; Phase 8 run 2026-12-08; independent final compliance scan run 2026-12-08, its findings fixed or closed in the runbook |
 | `gtex62-tri-hud` | `gtex62-tri-hud-e` | Converted — every panel Done in the suite's `docs/conversion-runbook.md`; Phase 8 and final compliance scan run 2026-12-08 |
 
 Suites built core-native from the start (`gtex62-osa`, `gtex62-sitrep`, `gtex62-doctor`) are
