@@ -25,6 +25,9 @@ with the new ones until it expired (longer if the next fetch failed), so 52 F co
 cache files now record the units they were requested in, a mismatch forces a refetch, and `forecast_daily.json` gains a
 `units` field.
 
+Fixes the `solar` domain with a `metric` or `standard` weather profile: the temperature was taken as Fahrenheit, so the
+infrared estimate was wrong, as were `meta.temp_f` and `meta.temp_c`. Nothing changes for `imperial`.
+
 ## 0.22.1 — 2026-12-10
 
 Fixes the `airgradient` domain for Celsius setups: with the weather profile on `units = "metric"`, the advisor read outdoor

@@ -371,6 +371,7 @@ solar = "home"
 | `values.UV` / `values.RAD` | Real Open-Meteo reading when `meta.uv_source == "open-meteo"`, else the synthetic model's estimate |
 | `values.VI` / `values.IR` | Always synthetic (visible/infrared factors) — Open-Meteo has no equivalent field, no real-data path exists for these |
 | `values.CL` | Cloud cover %, passed through from the weather cache, not solar-derived at all |
+| `meta.temp_f` / `meta.temp_c` | The weather temperature in each unit, converted from the weather cache's own units; the IR estimate uses Fahrenheit. Test: `tests/solar/test_fetch_solar.py` |
 | `norm.*` | Same five values normalized 0–1 (UV divided by 11, RAD by 1000, others already 0–1 factors) |
 | `meta.uv_source` | `"open-meteo"` or `"synthetic"` — the only field that tells you whether `values.UV`/`RAD` are real or modeled |
 

@@ -148,7 +148,16 @@ if ! jq -n \
   (($r.sys.sunrise // empty) // 0) as $sunrise |
   (($r.sys.sunset // empty) // 0) as $sunset |
   (($r.clouds.all // $c.cloud_percent // 0) | tonumber | clamp(0; 100)) as $clouds |
-  (($r.main.temp // $c.temp_f // 0) | tonumber) as $temp |
+  # The weather cache holds the units it was requested in (temp_f is Celsius with metric); the model works in Fahrenheit.
+  (if $r.main.temp != null then ($r.request_units // $c.units) else $c.units end) as $units |
+  (
+    ($r.main.temp // $c.temp_f) as $t |
+    if $t == null then 0
+    elif $units == "metric" then (($t | tonumber) * 9 / 5 + 32 | round2)
+    elif $units == "standard" then ((($t | tonumber) - 273.15) * 9 / 5 + 32 | round2)
+    else ($t | tonumber)
+    end
+  ) as $temp |
   ((($temp - 32) * 5 / 9) | round2) as $temp_c |
   (
     if ($sunrise > 0 and $sunset > $sunrise and $ts >= $sunrise and $ts <= $sunset) then
