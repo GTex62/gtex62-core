@@ -113,7 +113,9 @@ def advise(ind, out=None, latched=frozenset(), pollen=None, cfg=None):
         why = 'Close windows: outdoor air quality is poor'
         if hi(co2, c['co2_enter']):
             why += ' (CO2 is high; use an air purifier or a very short airing)'
-        return res('CLOSE', why, 'hazard', alert='CLOSE WIN // OUTDOOR AIR')
+        pm_hazard = hi(hz25, c['hard_pm25']) or hi(hz10, c['hard_pm10'])
+        return res('CLOSE', why, 'hazard', blocks=[('pm_out',)] if pm_hazard else (),
+                   alert='CLOSE WIN // OUTDOOR AIR')
 
     # 1a. hard close: an NWS air-quality, smoke or dust product is in effect at the site
     nws = [e for e in (o.get('nws_events') or []) if isinstance(e, str)]
@@ -137,7 +139,9 @@ def advise(ind, out=None, latched=frozenset(), pollen=None, cfg=None):
         why = f"humidity {rh:.0f}%" + (f" (dew point {rise:+.0f}F in 30 min)" if rise >= 2 else '')
         if severe:
             first = f"CO2 {co2:.0f} PPM" if hi(co2, c['co2_severe']) else f"VOC {voc:.0f}"
-            return res('BRIEF', 'Air out briefly (5-10 min): CO2/VOC high; but ' + why, 'need',
+            bad = [(k,) for k, v, limit in (('co2', co2, c['co2_severe']), ('voc', voc, c['voc_need']))
+                   if hi(v, limit)]
+            return res('BRIEF', 'Air out briefly (5-10 min): CO2/VOC high; but ' + why, 'need', needs=bad,
                        alert='BRIEF OPEN // ' + first)
         return res('CLOSE', 'Close windows: ' + why, 'humidity', alert='CLOSE WIN // HUMID INSIDE')
 
@@ -223,6 +227,7 @@ class Advisor:
         self.latched = set()
         self.verdict, self.severity, self.reason = 'NEUTRAL', 'normal', 'Fine either way'
         self.cls, self.alert_text, self.notes = 'none', '', []
+        self.needs, self.blocks = [], []         # codes behind the published verdict, for the display
         self.since = self.alert_since = self.last_t = None
         self.samples, self.dps = [], []          # [t, co2, pm25, voc] / [t, dew_point]
 
@@ -292,6 +297,7 @@ class Advisor:
             self.reason, self.severity, self.cls, self.alert_text = \
                 r['reason'], r['severity'], r['cls'], r['alert_text']
             self.notes = r['notes']
+            self.needs, self.blocks = r['needs'], r['blocks']
             if escalated:
                 self.alert_since = t
                 return 'escalate'
@@ -299,6 +305,7 @@ class Advisor:
         if self.since is None or t - self.since >= c['dwell_s']:
             self.verdict, self.severity, self.reason = r['verdict'], r['severity'], r['reason']
             self.cls, self.alert_text, self.notes = r['cls'], r['alert_text'], r['notes']
+            self.needs, self.blocks = r['needs'], r['blocks']
             self.since = self.alert_since = t
             return 'change'
         return None

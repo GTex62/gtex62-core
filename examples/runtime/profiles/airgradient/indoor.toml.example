@@ -72,6 +72,50 @@ wx_max_age_sec = 1800
 # humidifier = "sensor.<plug>_current_consumption"    # optional: a plug that meters a humidifier (W): humidifier_w column + humidifier_power.csv
 # windows_open = "input_boolean.office_windows_open"    # optional: an on/off helper for "the windows are open": windows_open column (1/0) + windows_open.csv
 # keep_months = 12                                      # months kept live; older rows go to archive/ as monthly .csv.gz
+# On/off helpers that mark an activity for the Watch Log (LABEL = entity; 8 characters at most). Written to tags.csv.
+# [ha_export.tags]
+# VACUUM = "input_boolean.vacuuming"
+# CHEM = "input_boolean.chemical_cleaning"
+
+# Home Assistant data between exports: a script on the HA machine writes the last 30 hours of raw rows for the entities
+# above to one small file in HA's /config, which this machine reads over its share. `airgradient-ha-export.py
+# --print-ha-setup` prints the shell_command and automation to add to Home Assistant. The engine copies the file locally
+# in a detached helper, so a hung share never stalls the sensor poll; it adds rows the export lacks and replaces none.
+# [ha_extract]
+# path = "~/.local/ha-config/gtex62/airgradient_extract.json.gz"
+# triggers = ["input_boolean.<windows_helper>", "switch.<heater_plug>"]   # refresh at once when these switch
+
+# The last 24 hours for a display that draws them (the ENV suite): shared/airgradient/<profile>/history.json, rebuilt
+# about once a minute. Off by default. Home Assistant data (strips, tags, filled hours) comes from [ha_export].
+# Values shown are the defaults.
+# [history]
+# enabled = true
+# hum_on_w = 5          # the humidifier plug counts as running above this many watts
+# htr_on_w = 100
+# ha_stale_min = 20     # Home Assistant data older than this shows as unknown
+# rh_low = 40           # remark when the room has been under this humidity ...
+# rh_low_hours = 6      # ... for at least this many of the last 24 hours
+# forecast_min_aqi = 101
+# A remark for something rare in the last 7 days, once it has left the 24-hour window (0 = never):
+# high7d_pm25 = 25      # indoor PM2.5, ug/m3
+# high7d_voc = 400
+# high7d_co2 = 1000
+# high7d_min = 5        # it must have held this many minutes
+# Smallest change that makes a Watch Log row:
+# [history.events]
+# co2_step = 80
+# co2_spike = 150
+# voc_step = 50
+# voc_spike = 100
+# pm_step = 3
+# pm_spike = 5
+# nox_step = 3
+# nox_spike = 3
+# temp_step = 3
+# dew_step = 3
+# flat_hours = 6
+# gap_min = 30
+# helper_min_sec = 30   # a tag helper switched back within this many seconds was a mis-tap
 
 # Trend columns (1H and 24H change on the display). The provider keeps its own history; when it has just started it has
 # none for the first hour, so the 1H column is blank. With the export above running, it can fill that gap from Home

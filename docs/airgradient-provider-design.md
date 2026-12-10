@@ -149,9 +149,10 @@ AirGradient ONE local API (host from profile TOML, port 80, /measures/current)
         └───────────┬────────────┘
               atomic JSON write
                     │
-        shared/airgradient/{profile}/status.json
-                    │
-                 OSA ENV panel (display only)
+        shared/airgradient/{profile}/status.json ──► OSA ENV panel (display only)
+        shared/airgradient/{profile}/history.json ─► ENV suite (display only, opt-in)
+                    ▲
+        input logs, HA export and 30-hour extract, air provider's history
 ```
 
 Provider is written in Python (the advisor needs persistent state, time arithmetic and atomic JSON;
@@ -184,6 +185,9 @@ copy is `~/.config/gtex62-core/profiles/airgradient/indoor.toml`. Keys:
 | `[advisor] log_inputs`, `log_keep_days` | `true`, 365 | Per-minute input log (`inputs-YYYYMMDD.csv`) in `log_dir`; a year, to match the Home Assistant archive window. Pruning touches only `inputs-*.csv`, so other files in that folder are safe |
 | `[advisor] log_dir` | `<data_root>/airgradient/<profile>/logs` | Where `verdict_log.txt` and the input logs go (`~` allowed). The data root is `$GTEX62_DATA_DIR`, else `core.toml` `[paths] data_root`, else `~/.local/share/gtex62-core` |
 | `[ha_export]` | absent (off) | Optional Home Assistant archive: `ha_db`, `prefix` (required), `thermostat`, `zone_thermostats` (a list of other zones' climate entities), `heater` and `humidifier` (a plug's power sensor, W), `weather`, `windows_open` (an on/off helper), `keep_months` (12); see *History outside the engine* |
+| `[ha_export.tags]` | none | `LABEL = "input_boolean.<helper>"` for on/off helpers marking an activity (vacuuming, chemical cleaning); written to `tags.csv` |
+| `[ha_extract] path`, `triggers` | absent (off) | Where the 30-hour extract written on the HA machine appears on this one; `triggers` are the switches whose changes also write it (used by `--print-ha-setup`) |
+| `[history] enabled` | `false` | Write `history.json`; see *history.json* for the other keys and `[history.events]` |
 | `[notices] enabled` | `false` | Event notices for the display's DATA line (`notices` in `status.json`); see the notices paragraph under the status.json schema. Also `pm_ratio` (3), `pm_min_rise` (10 ug/m3), `voc_rise` (150), `voc_clear` (75), `hold_ratio` (1.5), `cap_min` (60) |
 | `[trend] use_ha_export` | `false` | Fill the trend history from the export's `indoor_1min.csv` (needs `[ha_export]` working); see the `trend` paragraph under the status.json schema |
 | `[advisor.thresholds]` | the advisor's `DEFAULTS` | Any threshold name from `ventilation_advisor.py`, numbers only |
@@ -337,9 +341,64 @@ staleness-indicator display logic across providers without special-casing AirGra
 | `alert_expires_at` | When the 60-minute display cap ends this alert, or null |
 | `annotations` | Informational notes that never trigger an alert, e.g. `VOC index 180 (relative, informational)`, `pollen: mold 91, weed 65` |
 | `outdoor` | `pm_source` (`airnow`, `owm` or null), `air_fresh`, `wx_fresh` (see the advisor document) |
+| `needs` | What the published verdict wants fresh air for: `co2`, `pm`, `voc` |
+| `blocks` | What outdoors holds it back or forbids it: `temp`, `humid_out`, `pm_out` |
+| `latched` | The need triggers still held by hysteresis, including `humid` |
 | `shadow` | True while `advisor.shadow` is set |
 
-OSA never recomputes any of this; it prints `alert_text` when `alert_visible` is true.
+OSA never recomputes any of this; it prints `alert_text` when `alert_visible` is true. The ENV suite reverses the numbers named
+by `needs`, `latched` and `blocks`.
+
+---
+
+## history.json
+
+`shared/airgradient/{profile}/history.json`, built by `providers/airgradient/history.py` for a display that draws the last 24
+hours (the ENV suite). Opt-in (`[history] enabled = true`), rewritten at most every 55 seconds, and a separate file so that
+OSA's reads of `status.json` stay light. A failure is logged and leaves `status.json` and the advisor untouched.
+
+| Field | Meaning |
+| --- | --- |
+| `v`, `now`, `t0`, `bin_s`, `n` | Version 1; build time; start of the first bin; 300 s; 288 bins |
+| `indoor.<metric>` | `co2_ppm`, `voc_index`, `nox_index`, `pm25_ugm3`, `temp_f`, `dew_point_f`: mean per bin, maximum for PM2.5, null for a hole |
+| `range24.<metric>` | Indoor `[low, high]` of the window, from the minutes |
+| `outdoor.<metric>` | `v` and `fill` (a string, `1` where the bin came from a fill source) for `pm25_ugm3`, `temp_f`, `dew_point_f` |
+| `outdoor_now` | The newest outdoor value under 90 minutes old |
+| `triggers` | The advisor's `co2_ppm`, `voc_index` and `pm25_ugm3` levels |
+| `ha_as_of`, `ha_stale` | Time of the newest Home Assistant row; older than `ha_stale_min` |
+| `strips.<win,hum,htr,hvac>` | `bins` (`1` on at any time in the bin, `0` off, `-` unknown), `state`, and `watts` for the plugs |
+| `events` | Ranked Watch Log candidates: `t`, `metric`, `kind`, `score`, `keep`, and `from`/`to` or `minutes` |
+| `remarks` | Structured annotations (`rh_low`, `aq_forecast`, `nws`, `rain`, `high7d`, `wind`, `hvac_circ`); the display owns the words |
+
+**Sources**, the first one named winning: indoor from the engine's input logs, then the Home Assistant export for the minutes the
+engine was not running; outdoor temperature and dew point from the input logs (rows with fresh weather only), then Home
+Assistant's weather entity; outdoor PM from the input logs, then the air provider's own history; strips, tags and the fan
+setting from Home Assistant. Wherever the export is named, the 30-hour extract adds what the export does not have yet and never
+replaces a value it has.
+
+**Settings** (`[history]`, defaults): `hum_on_w` 5, `htr_on_w` 100, `ha_stale_min` 20, `rh_low` 40 and `rh_low_hours` 6,
+`forecast_min_aqi` 101, `high7d_pm25` 25, `high7d_voc` 400, `high7d_co2` 1000 (0 = never) and `high7d_min` 5.
+
+### Events
+
+`providers/airgradient/events.py`, pure functions over the merged one-minute series. Facts only; no event names a cause.
+
+| `kind` | Rule |
+| --- | --- |
+| `spike` | Up by the spike minimum over the 30 minutes before, back within an hour |
+| `step_up`, `step_dn` | The level moved by the step minimum and held 30 minutes or more; dated where the change began |
+| `flat` | CO2 or VOC inside the noise floor for `flat_hours` |
+| `gap` | No readings for `gap_min` minutes, indoor or outdoor |
+| `opened`, `closed` | The window helper; a state seen for less than `window_debounce_min` is a mis-tap, in the strip as well |
+| `on`, `off` | A plug's on-session; short off spells inside it are merged |
+| `tagged` | An activity helper switched on; a state held under `helper_min_sec` (30 s) is a mis-tap and neither makes a row nor splits a session |
+
+`score` is the change as a multiple of the minimum that makes it a row, so metrics compare; tags are always kept. One
+measured change per metric within 45 minutes. `[history.events]` (defaults): `co2_step` 80, `co2_spike` 150, `voc_step` 50,
+`voc_spike` 100, `pm_step` 3, `pm_spike` 5, `nox_step` 3, `nox_spike` 3, `temp_step` 3, `dew_step` 3, `flat_hours` 6,
+`gap_min` 30, `helper_min_sec` 30.
+
+`tests/airgradient/replay_history.py` runs the builder over past days of a real archive.
 
 ---
 
@@ -586,7 +645,10 @@ Core (`gtex62-core`), done 2026-10-07 unless marked:
    `test_fetch_airgradient.py` (fake device on localhost: scaling, partial and failed responses, hold, shadow versus live,
    outdoor inputs, pollen, thresholds, METAR and TAF parsing, corrupt state, lock, the trend block and its Home Assistant
    history), `test_doctor_row.py` and `test_ha_export.py` (the Home Assistant export, with the zone thermostats and archive).
-   `tests/air/test_fetch_air.py` covers the air provider's AirNow handling.
+   `tests/air/test_fetch_air.py` covers the air provider's AirNow handling. `test_history.py` and `test_ha_extract.py` cover
+   `history.json`, the events and the extract, with made-up data.
+9. ENV suite (`gtex62-env`, separate repo, 2026-12-10): `examples/runtime/suites/env.toml.example`; see
+   [env-widget-design.md](env-widget-design.md).
 
 OSA (`gtex62-osa`, separate repo, first done 2026-10-07): `lua/suite/env.lua` reads
 `shared/airgradient/<profile>/status.json` (profile from `[profiles] airgradient` in
@@ -663,8 +725,8 @@ same thing), and `ac_heating` (the main thermostat's `hvac_action` is `heating`;
 copy, and **merges** with what is already archived (a new value wins; a blank never erases an archived
 value), so a re-run after the 10-day purge keeps the old rows. It is an analysis aid first: nothing
 in the advisor or the display depends on it, which keeps the earlier decision that the engine has no live Home Assistant
-access. The one optional exception is the trend history (`[trend] use_ha_export`, see the status.json section): the
-provider can read the export's file to fill the first hour after a boot. The first export ran on 2026-10-08 and covers 2026-09-28 onward.
+access. Two optional readers use the export's files: the trend history (`[trend] use_ha_export`, see the status.json section),
+which fills the first hour after a boot, and `history.json`. The first export ran on 2026-10-08 and covers 2026-09-28 onward.
 
 **Automatic catch-up and rolling retention.** A systemd user timer runs the export
 (`systemd/user/gtex62-airgradient-ha-export.{service,timer}`, installed by copying both to
@@ -683,6 +745,32 @@ AC use, pollen and outdoor temperature all swing over a year; about 50 MB of CSV
 file, so a re-run never duplicates or loses rows); the tool never deletes an archive file.
 `keep_months = 0` keeps everything live. To analyze across the window, read the live CSV; for older
 months read the matching `.csv.gz` files (`manifest.json` lists them with row counts).
+
+### The 30-hour extract
+
+The export runs at boot and daily, which is too old for a display of what the windows and plugs are doing now. A small script
+on the Home Assistant machine (`scripts/ha-side/airgradient_extract.py`, standard library) writes the last 30 hours of raw
+recorder rows for the named entities, with the thermostat and weather attributes, plus the last row before that for each
+entity. It opens the database read-only and writes a gzipped JSON under a temporary name, then renames it into place on the
+share the engine already reads. `scripts/airgradient-ha-export.py --print-ha-setup` prints the `shell_command` and automation
+for a profile's entities: every 5 minutes and on the `triggers` switches, 35 seconds after the change so the recorder has
+written it. Do not put the file under `/config/www`, which is served without a login.
+
+On this side `providers/airgradient/ha_extract.py` copies the file to the runtime directory when it changed, from a detached
+process, because a network mount can hang while the Home Assistant machine is down. The provider and `history.json` read only
+that copy. The script only dumps rows: resampling is `ha_resample.py`, shared with the export, so the two cannot disagree
+about a minute. The export stays the only writer of the archive CSVs.
+
+### Catch-up exports
+
+Each export copies the whole recorder database, so none runs on a short timer (decided 2026-12-09: with a database of about
+550 MB, every 15 minutes is about 54 GB a day). Besides boot and daily, the engine asks for one (`systemctl --user start
+--no-block`) only when the extract is missing or over 15 minutes old **and** either the provider has just come back from being
+off or the ENV widget is being opened. Two guards in the script stop repeats: `--min-age` (the unit passes 10 minutes) and a
+lock, so a run by hand cannot overlap the unit's.
+
+Making each run cheaper is Home Assistant configuration, not engine work: on the author's install about two thirds of the
+recorder's rows were integration and smart-plug sensors that nothing here reads.
 
 **Ground truth.** `window_events.txt` in the log folder holds window open/close events the user
 reported (UTC), so a replay can be checked against what actually happened (2026-10-07 night open all
@@ -743,30 +831,6 @@ pollutant. Residual limit: readings are hourly and can be up to 2 hours old.
   candidates); see the "Observations" section of the advisor document.
 - The outdoor trend columns are seeded at start from AirNow's `aq/data` (28 hours) and OpenWeather's history, then kept by the air
   provider's own readings; a source that is down leaves its pollutants `--` until its next try (see `env-provider-status.md`).
-- To revisit: when the HA export runs. It runs at boot plus 2.5 minutes and once a day, so stopping and restarting the suite (2026-12-08, while working on another suite) leaves the 1H column `--` for up to an hour, because
-  the provider only collects while a suite runs. The user's idea: many `--` cells could trigger the export. Points to settle:
-  - Trigger on the cause, not the dashes. A `--` also appears when the comparison value was zero (PM2.5 and PM10 often read 0.0, and a percent change from zero is undefined), and an export cannot fill that.
-    The simpler condition is a gap: the provider starts and its newest stored sample is older than some minutes, or the bin one hour back is missing.
-  - **Rejected: a faster timer (decided 2026-12-09).** On the author's setup the recorder database is about 550 MB on a network share, a run takes 10 to 12 seconds (about 6 s of CPU), and every run copies the whole database. Per day: boot plus daily (today) about 0.6 to 1.2 GB; every hour about 13 GB; every 15 minutes about 54 GB.
-    Also rejected for the same reason: a 5 to 10 minute loop while a widget is up (about 7 GB an hour).
-  - **Planned triggers, all on a gap:** at suite start, when the bin an hour back is missing or the newest stored sample is old (the 1H case); for a future widget that shows HA data (window and humidifier strips), when it opens and the export is more than about 15 minutes old. The boot and daily timer stays as the safety net.
-    A widget also shows "HA data as of hh:mm" and draws the strips after the last HA row hatched, as unknown.
-  - Re-checking every 30 minutes while a widget stays open was proposed. Caution: a Conky widget is normally up all day, so this is a 30-minute timer in practice (about 27 GB a day if the machine stays on). Use it only for a widget that is opened on demand.
-  - **Guards, not built yet:** a minimum age since the last successful run (10 to 15 minutes, a `--min-age` option) and a lock (`flock`), so restarting suites during development does not copy the database each time. Neither is in the script today; systemd only prevents two runs of the same unit at once, not repeated runs or a run of the script by hand.
-    Judge "stale" by when the export last ran as well as by the newest HA row, so an HA outage does not cause repeated runs. Start it without waiting (`systemctl --user start --no-block gtex62-airgradient-ha-export.service`) and do nothing where the unit is not installed or `use_ha_export` is off.
-  - **Making each run cheaper (the user's HA configuration, not engine work).** Row counts on 2026-12-09: 2.1 million state rows over about 10 days, 769 entities; the states table and its indexes are about three quarters of the file. By family: pfSense integration sensors 29%; smart-plug voltage 17%, current 13%, today and month totals 8%; other plugs' watts 12%; AirGradient 5%; the two plug-watt sensors the export reads 4%; everything else 14%.
-    Excluding the pfSense sensors and the plug voltage, current and totals from the recorder would drop about two thirds of the rows (a rough estimate: the file about half its size), if nothing else needs their history. The space returns only after the old rows are purged and the database is repacked.
-  - **Extract on the HA machine (designed 2026-12-09, gated on the widget sketch; nothing built).** If the next widget keeps window and humidifier strips, this feeds them and the gap triggers above become the fallback for a stale file or an HA machine that is down. If the sketch drops the strips, it loses most of its purpose.
-    - A small Python script in HA's `/config` opens the recorder database read-only on the HA machine and writes the last 30 hours or so for the named entities to a temp file, then renames it into place on the share the engine already reads. HA's `shell_command` runs it from an automation every 5 minutes and on switch changes; no add-on needed. The engine stays free of HA access: it reads a file.
-      Size is a few tens of thousands of rows, about 1 to 2 MB (an estimate from the row shares above), so the cost no longer depends on the database size and recorder cleanup becomes optional. The full copy remains only for the boot and daily archive run.
-    - The script only dumps rows; the 1-minute resampling and merge rules stay in one place, the export's code. Dump attributes as well as state for the thermostats and the weather entity: setpoint, heating and cooling action and the weather readings are attributes, and state alone would silently empty those columns.
-    - Trigger on switches (heater and humidifier on/off, the window helper), not on power sensors, which change thousands of times a day. Wait a few seconds after a trigger: the recorder commits in batches (every 5 seconds by default, as far as known), so an immediate query can miss the change that fired it.
-    - On this side nothing needs scheduling: the provider checks the extract's mtime on each refresh and, when it changed, resamples and merges in process. The merge adds to the history and never replaces it. Preferably it merges into the provider's own state (as the trend backfill does) and leaves the archive CSVs to the export, so the provider does not become a second writer of them.
-    - A second, tiny "now" file (window, heater, thermostat action, timestamp), written on each switch change, would give the window-aware warning wording its state with no history or resampling (see the advisor document). A stale timestamp counts as unknown; the window tap still lags the real opening by 2 to 7 minutes.
-    - Cautions: it touches the live HA, so test the script from Developer Tools first and keep it to one read-only query and one file write. It depends on the same recorder tables the export already reads.
-  - **A lock for the export (not built; independent of any trigger).** Each CSV is written to `<name>.tmp` and renamed, which is atomic for one run, but two runs would share the same temp names and the read-merge-write is not locked, so concurrent runs could damage or drop rows; `manifest.json` is written in place.
-    The timer and `systemctl --user start` cannot overlap (they are one unit), so the exposure is a run of the script by hand while the unit is running. An `flock` in the script closes it.
-  - Not built. By hand today: `systemctl --user start gtex62-airgradient-ha-export.service` (filled 1H within about a minute on 2026-12-08).
 - A second sensor (a downstairs room, planned): the suite binds one `airgradient` profile today. The provider and the export
   already work per profile; the open questions are how the advisor should combine two rooms and how OSA, Doctor and the
   launcher should show a second profile.

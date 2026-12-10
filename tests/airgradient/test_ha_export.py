@@ -401,6 +401,27 @@ r = subprocess.run([sys.executable, str(SCRIPT), "--today", TODAY], env=env, cap
 check("zone_thermostats in the profile (a list) are exported, with the main thermostat still optional",
       r.returncode == 0 and len(rows(d / "zonecfg" / "zone_thermostats.csv")) == 3 and not (d / "zonecfg" / "thermostat.csv").exists(), r.stderr[-200:])
 
+# ---------------------------------------------------------------------------
+# Activity tags: on/off helpers recorded to tags.csv
+# ---------------------------------------------------------------------------
+check("without tags there is no tags.csv", not (out / "tags.csv").exists())
+tg = d / "tags"
+r = run(db, tg, "--tag", "chem=input_boolean.windows")      # the fixture's helper stands in for an activity toggle
+tr = rows(tg / "tags.csv") if (tg / "tags.csv").exists() else []
+check("--tag: one row per on/off change, label upper-cased (an unavailable helper adds no row)",
+      r.returncode == 0 and [x["state"] for x in tr] == ["1", "0", "1"] and {x["tag"] for x in tr} == {"CHEM"}
+      and tr[0]["utc_time"].endswith("Z"), str(tr) + r.stderr[-200:])
+check("the manifest lists tags.csv", json.loads((tg / "manifest.json").read_text())["files"]["tags.csv"]["rows"] == 3)
+r = run(db, tg, "--tag", "chem=input_boolean.windows")
+check("a second run adds no duplicate tag rows", r.returncode == 0 and len(rows(tg / "tags.csv")) == 3)
+r = run(db, d / "tags_nope", "--tag", "VACUUM=input_boolean.nope")
+check("a tag helper with no recorder history is reported, not fatal",
+      r.returncode == 0 and "input_boolean.nope" in r.stderr and rows(d / "tags_nope" / "tags.csv") == [], r.stderr[-200:])
+prof.write_text(f'[ha_export]\nha_db = "{db}"\nprefix = "sensor.t_"\nout = "{d / "tagcfg"}"\n[ha_export.tags]\nVACUUM = "input_boolean.windows"\n')
+r = subprocess.run([sys.executable, str(SCRIPT), "--today", TODAY], env=env, capture_output=True, text=True, timeout=120)
+check("[ha_export.tags] in the profile is exported",
+      r.returncode == 0 and {x["tag"] for x in rows(d / "tagcfg" / "tags.csv")} == {"VACUUM"}, r.stderr[-200:])
+
 shutil.rmtree(d, ignore_errors=True)
 shutil.rmtree(EMPTY_CFG, ignore_errors=True)
 print()

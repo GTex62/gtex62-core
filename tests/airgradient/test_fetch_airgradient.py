@@ -26,6 +26,8 @@ from pathlib import Path
 CORE = Path(__file__).resolve().parent.parent.parent
 SCRIPT = CORE / "providers" / "airgradient" / "fetch_airgradient.py"
 FAILURES = []
+os.environ["GTEX62_HA_EXPORT_CMD"] = "true"      # never start this machine's real export unit
+os.environ["GTEX62_HA_EXTRACT_SYNC"] = "1"       # pull the HA extract in-process
 
 
 def check(label, condition, detail=""):
@@ -956,6 +958,81 @@ for _ in range(3):
     sc.run(advance=60)
 check("an empty alert list and a moderate forecast change nothing", sc.status()["ventilation"]["verdict"] == "OPEN" and "AirNow" not in sc.status()["ventilation"]["reason"])
 sc.done()
+
+# ---------------------------------------------------------------------------
+# history.json for the ENV display: only when asked for, about once a minute, never in the way
+# ---------------------------------------------------------------------------
+def hist_path(sc_):
+    return sc_.cache / "shared" / "airgradient" / "indoor" / "history.json"
+
+
+set_payload()
+sc = Scenario(air=clean_air, wx=clean_wx)
+sc.run()
+check("no [history] table: no history.json", not hist_path(sc).exists())
+v_ = sc.status()["ventilation"]
+check("status.json carries the advisor's codes and latches", all(isinstance(v_[k], list) for k in ("needs", "blocks", "latched")), str(v_))
+sc.done()
+
+sc = Scenario(air=clean_air, wx=clean_wx, toml_extra="[history]\nenabled = true\n")
+sc.run()
+h_ = json.loads(hist_path(sc).read_text())
+check("[history] enabled: history.json with 288 five-minute bins ending in the current reading",
+      h_["v"] == 1 and h_["n"] == 288 and len(h_["indoor"]["co2_ppm"]) == 288 and h_["indoor"]["co2_ppm"][-1] == 695
+      and h_["profile"] == "indoor" and h_["generated_at"] == iso(sc.t), str((h_["v"], h_["indoor"]["co2_ppm"][-3:])))
+os.utime(hist_path(sc), (sc.t, sc.t))          # the scenario clock is not the filesystem's
+first_ = hist_path(sc).read_text()
+sc.run(advance=30)
+check("...not rebuilt 30 seconds later", hist_path(sc).read_text() == first_)
+sc.run(advance=30)
+check("...rebuilt after a minute", json.loads(hist_path(sc).read_text())["generated_at"] == iso(sc.t))
+os.utime(hist_path(sc), (sc.t, sc.t))
+STATE["mode"] = "500"
+sc.run(advance=60)
+check("an unreachable device still refreshes the history (the hole is part of it)",
+      json.loads(hist_path(sc).read_text())["generated_at"] == iso(sc.t))
+set_payload()
+hist_path(sc).unlink()
+hist_path(sc).mkdir()                          # make the write fail
+check("a failing history write leaves the run and status.json untouched",
+      sc.run(advance=60) == 0 and sc.status()["state"] == "ok" and sc.status()["generated_at"] == iso(sc.t))
+sc.done()
+
+# ---------------------------------------------------------------------------
+# The HA machine's 30-hour extract: pulled to the runtime directory, filling the trend history and the strips
+# ---------------------------------------------------------------------------
+import gzip
+
+set_payload()
+extract_dir = Path(tempfile.mkdtemp(prefix="agtest_share_"))
+extract_file = extract_dir / "extract.json.gz"
+sc = Scenario(air=clean_air, wx=clean_wx,
+              toml_extra=f'[history]\nenabled = true\n[trend]\nuse_ha_export = true\n[ha_export]\nprefix = "sensor.t_"\n'
+                         f'windows_open = "input_boolean.w"\n[ha_extract]\npath = "{extract_file}"\n')
+
+
+def entity(rows):
+    return {"unit": None, "rows": rows}
+
+
+with gzip.open(extract_file, "wt") as f:
+    start = sc.t - 30 * 3600
+    json.dump({"v": 1, "generated": sc.t, "start": start, "entities": {
+        "sensor.t_carbon_dioxide": entity([[start + i * 120, str(600 + i % 3)] for i in range(30 * 30)]),
+        "input_boolean.w": entity([[start - 60, "off"], [sc.t - 3600, "on"]])}}, f)
+for _ in range(4):
+    sc.run(advance=60)          # the trend compares a few current readings with an hour ago
+    os.utime(hist_path(sc), (sc.t, sc.t))
+st_ = sc.status()
+h_ = json.loads(hist_path(sc).read_text())
+check("the extract is copied into the engine's runtime directory", (sc.state_dir / "ha_extract.json.gz").exists())
+check("the history takes the hours the provider missed, and the window state, from it",
+      sum(v is not None for v in h_["indoor"]["co2_ppm"]) > 270 and h_["strips"]["win"]["state"] == "OPEN" and not h_["ha_stale"],
+      str((h_["strips"]["win"]["state"], h_["ha_stale"])))
+check("the 1H trend is filled from it within minutes, marked as Home Assistant's", st_["trend"]["co2_ppm"]["h1_pct"] is not None
+      and st_["trend_from_ha"], str((st_["trend"].get("co2_ppm"), st_["trend_from_ha"])))
+sc.done()
+shutil.rmtree(extract_dir, ignore_errors=True)
 
 server.shutdown()
 print()

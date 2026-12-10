@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ventilation_advisor as va  # noqa: E402
 import trend as trendlib  # noqa: E402
 import notices as noticelib  # noqa: E402
+import ha_extract as haextract  # noqa: E402
 
 HOME = Path(os.path.expanduser("~"))
 XDG_CACHE_HOME = Path(os.getenv("XDG_CACHE_HOME") or (HOME / ".cache"))
@@ -577,6 +578,9 @@ def vent_block(adv: "va.Advisor", now: float, flags: dict, shadow: bool) -> dict
         "alert_text": al["text"] if show else "",
         "alert_expires_at": iso(al["expires_at"]) if show else None,
         "annotations": list(adv.notes),
+        "needs": list(adv.needs),
+        "blocks": list(adv.blocks),
+        "latched": sorted(adv.latched),
         "outdoor": {"pm_source": flags.get("pm_source"), "air_fresh": bool(flags.get("air_fresh")),
                     "wx_fresh": bool(flags.get("wx_fresh"))},
         "shadow": shadow,
@@ -764,6 +768,33 @@ def log_inputs(now: float, reading: dict, carried: list, out: dict, flags: dict,
         pass
 
 
+HISTORY_MIN_AGE_SEC = 55
+
+
+def write_history(profile: dict, now: float, context: dict, reason: str):
+    """history.json for a display that draws the last 24 hours ([history] enabled), about once a minute. Optional: any
+    failure is logged and leaves status.json and the advisor untouched."""
+    if (profile.get("history") or {}).get("enabled") is not True:
+        return
+    path = OUT_DIR / "history.json"
+    try:
+        if path.exists() and 0 <= now - path.stat().st_mtime < HISTORY_MIN_AGE_SEC:
+            return
+        import history as historylib
+        extract = haextract.load(STATE_DIR / haextract.LOCAL_NAME, profile) if haextract.source_path(profile) else None
+        doc = historylib.collect(now, profile, LOG_DIR, ha_export_dir(profile), CACHE_ROOT, AIR_PROFILE,
+                                 advisor_cfg(profile), context, reason, extract)
+        doc.update(profile=PROFILE_ID, generated_at=iso(now))
+        atomic_write(path, json.dumps(doc, separators=(",", ":"), allow_nan=False) + "\n")
+    except Exception as exc:
+        log(f"history failed: {type(exc).__name__}: {exc}")
+
+
+def history_context(now: float, rain_min=None) -> dict:
+    """Outdoor facts for the history's remarks."""
+    return {**air_extras(now), "wind": gather_wind(now), "rain_min": rain_min}
+
+
 # -----------------------------------------------------------------------
 # main
 # -----------------------------------------------------------------------
@@ -821,6 +852,12 @@ def main():
         offline_gap = True
         log_gap(now, "offline", last_run, "the provider was not running (machine off or suite closed)")
     state["last_run_t"] = now
+    # Home Assistant history: copy the HA side's extract (detached, the share can hang), and after the provider has been
+    # off ask for the full export if that extract is not current.
+    try:
+        haextract.start(profile, STATE_DIR / haextract.LOCAL_NAME, offline_gap)
+    except Exception as exc:
+        log(f"ha extract failed: {type(exc).__name__}: {exc}")
     prev = read_json(STATUS_JSON)
     prev = prev if isinstance(prev, dict) and prev.get("collector") == "airgradient" else None
     cfg = advisor_cfg(profile)
@@ -839,6 +876,7 @@ def main():
             doc["ventilation"] = vent_block(adv, now, flags, shadow)
         write_status(doc)
         atomic_write(STATE_JSON, json.dumps(state, separators=(",", ":")) + "\n")   # keeps last_run_t current
+        write_history(profile, now, history_context(now), (doc.get("ventilation") or {}).get("reason") or "")
         return 0
 
     last_ok = state.get("last_ok_t")
@@ -904,6 +942,21 @@ def main():
             tr_state = trendlib.backfill_extremes(tr_state, ha_rows, now)
             tr_state["ha_mtime"], tr_state["ext_ha"] = mtime, True
             state["trend"] = tr_state
+        # the same from the HA machine's 30-hour extract, which is newer than the last export
+        local = STATE_DIR / haextract.LOCAL_NAME
+        try:
+            mtime = local.stat().st_mtime if haextract.source_path(profile) else None
+        except OSError:
+            mtime = None
+        tr_state = state.get("trend") or {}
+        if mtime is not None and tr_state.get("extract_mtime") != mtime:
+            extract = haextract.load(local, profile)
+            if extract:
+                ha_rows = [(r["epoch"], {m: r.get(m) for m in trendlib.METRICS}) for r in extract["rows"]]
+                tr_state = trendlib.backfill(tr_state, ha_rows, now, "h")
+                tr_state = trendlib.backfill_extremes(tr_state, ha_rows, now)
+            tr_state["extract_mtime"] = mtime
+            state["trend"] = tr_state
     state["trend"] = trendlib.update(state.get("trend"), now, {
         "co2_ppm": reading["co2_ppm"], "voc_index": reading["voc_index"], "nox_index": reading["nox_index"],
         "pm1_ugm3": reading["pm"]["pm1_ugm3"], "pm25_ugm3": reading["pm"]["pm25_ugm3"],
@@ -930,6 +983,7 @@ def main():
                    ventilation=vent, trend=trend_now, trend_from_ha=trend_from_ha,
                    extremes=extremes_now, extremes_span_h=extremes_span_h, notices=notices, **reading)
     write_status(doc)
+    write_history(profile, now, history_context(now, out.get("rain_min")), (vent or {}).get("reason") or "")
     return 0
 
 

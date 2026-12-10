@@ -238,7 +238,8 @@ Current provider domains include:
 
 - `air`
 - `airgradient` — indoor air quality from an AirGradient ONE's local HTTP API plus an
-  open/close-windows ventilation advisor; opt-in, see `docs/airgradient-provider-design.md`
+  open/close-windows ventilation advisor and the `gtex62-env` suite's 24-hour history; opt-in,
+  see `docs/airgradient-provider-design.md`
 - `alerts`
 - `ap`
 - `astro`

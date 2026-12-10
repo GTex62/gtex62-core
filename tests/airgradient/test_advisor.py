@@ -268,6 +268,25 @@ check("an action day with no AQI or pollutant still reads sensibly and never rai
 r = va.advise({**BASE, **dict(co2=450)}, clean(aqi=150, nws_events=["Air Quality Alert"]))
 check("poor outdoor air (rule 1) still comes first with its own text", r["alert_text"] == "CLOSE WIN // OUTDOOR AIR")
 
+# The codes behind a verdict (`needs`, `blocks`): published for a display, which draws no thresholds of its own
+r = va.advise({**BASE, **dict(co2=1250, voc=270)}, clean(temp_f=95, rh=40))
+check("needs and blocks name what drove the verdict", r["needs"] == ["co2", "voc"] and r["blocks"] == ["humid_out", "temp"], str((r["needs"], r["blocks"])))
+r = va.advise(dict(BASE), clean(pm25=60))
+check("a hazard from outdoor PM names pm_out", r["cls"] == "hazard" and r["blocks"] == ["pm_out"], str(r["blocks"]))
+r = va.advise(dict(BASE), clean(aqi=154))
+check("...a hazard from the AQI alone names no particle block", r["cls"] == "hazard" and r["blocks"] == [], str(r["blocks"]))
+r = va.advise({**BASE, **dict(rh=73, co2=1700)}, None)
+check("a severe need during an indoor humidity trip still names the need", r["verdict"] == "BRIEF" and r["needs"] == ["co2"], str(r["needs"]))
+
+adv = va.Advisor()
+for i in range(8):
+    adv.step(20_000 + 60 * i, dict(co2=1250, pm25=2, voc=50, temp_f=74, rh=50), clean())
+back = va.Advisor.from_state(json.loads(json.dumps(adv.to_state())))
+check("the advisor holds the codes and the latches, and they survive a state round trip",
+      adv.needs == ["co2"] and back.needs == ["co2"] and back.blocks == [] and back.latched == {"co2"}, str((adv.needs, back.latched)))
+old = {k: v for k, v in adv.to_state().items() if k not in ("needs", "blocks")}
+check("a state saved before the codes existed loads with empty lists", va.Advisor.from_state(old).needs == [])
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} FAILED: " + "; ".join(FAILURES))

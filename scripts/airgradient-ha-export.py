@@ -10,9 +10,17 @@ whatever HA still has that the archive lacks is added.
 
 It reads HA's recorder database READ-ONLY, through a private copy: the database file and its write-ahead
 log are copied to a temporary directory first, so nothing on the HA side is opened, locked or modified.
-Nothing in the live provider or display depends on this tool; it is for analysis and replay.
+The live provider reads its CSVs only as optional extras (trend history, the 24-hour history); this tool is the only
+writer of them.
 
-    python3 scripts/airgradient-ha-export.py [--profile indoor] [--out DIR] [--keep-months N]
+    python3 scripts/airgradient-ha-export.py [--profile indoor] [--out DIR] [--keep-months N] [--min-age MINUTES]
+    python3 scripts/airgradient-ha-export.py [--profile indoor] --print-ha-setup
+
+Every run copies the whole database, so runs are guarded: only one at a time (a lock in the output folder), and with
+--min-age (the systemd unit passes it) nothing is done when the last successful export is that recent.
+
+--print-ha-setup prints what to add to Home Assistant so that it writes the small 30-hour extract the engine reads
+between exports (scripts/ha-side/airgradient_extract.py, [ha_extract] in the profile). It reads no database.
 
 Settings come from the `[ha_export]` section of the airgradient profile TOML
 (~/.config/gtex62-core/profiles/airgradient/<profile>.toml; see indoor.toml.example), and any command-line
@@ -38,6 +46,8 @@ Writes, under <data_root>/airgradient/<profile>/ha_export/ (data_root from core.
                            toggle, or any entity whose state is "on"/"off"), one row per change (1 = on, 0 = off);
                            indoor_1min.csv then also gets a `windows_open` column (1/0 as of each minute start, blank
                            before the helper's first recorded state)
+    tags.csv               optional: state changes of the on/off helpers listed in [ha_export.tags] (LABEL = entity), such as
+                           toggles switched on while vacuuming or cleaning with chemicals: utc_time, local_time, tag, state
     statistics_hourly.csv  HA's long-term hourly statistics (kept indefinitely) for the nine sensors
     archive/               rows that have aged out of the rolling window, one gzip per file per month
     manifest.json          what was exported, from where, coverage, retention and units
@@ -56,8 +66,8 @@ channels, which record every minute or two) has recorded anything for --max-sile
 Home Assistant, the recorder or the device was down, and holding a value would invent a steady room.
 """
 import argparse
-import bisect
 import csv
+import fcntl
 import gzip
 import io
 import json
@@ -80,15 +90,9 @@ except ImportError:  # pragma: no cover
 HOME = Path.home()
 CORE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CORE / "providers" / "airgradient"))
-import ventilation_advisor as va  # noqa: E402  (dew point, so it matches what the engine computes)
+from ha_resample import DEFAULT_MAX_SILENCE_SEC, SENSORS, fahrenheit, minute_range, minute_rows  # noqa: E402
 
-DEFAULT_MAX_SILENCE_SEC = 900
 DEFAULT_KEEP_MONTHS = 12
-FAST_SENSORS = ("co2_ppm", "pm25_ugm3", "pm10_ugm3", "pm1_ugm3", "pm03_per_dl")
-# CSV column -> HA entity suffix after the prefix
-SENSORS = [("co2_ppm", "carbon_dioxide"), ("pm03_per_dl", "pm0_3"), ("pm1_ugm3", "pm1"), ("pm25_ugm3", "pm2_5"),
-           ("pm10_ugm3", "pm10"), ("voc_index", "voc_index"), ("temp_f", "temperature"),
-           ("humidity_pct", "humidity"), ("nox_index", "nox_index")]
 WEATHER_ATTRS = ("temperature", "humidity", "dew_point", "pressure", "wind_speed", "wind_bearing", "visibility")
 TOOL = "airgradient-ha-export 1"
 
@@ -273,6 +277,40 @@ def merge_csv(path: Path, header, new_rows, key_cols, time_col, cutoff=None, arc
     return live, archived
 
 
+def export_age_min(out: Path):
+    """Minutes since the last successful export, from the manifest; None when there is none."""
+    try:
+        stamp = json.loads((out / "manifest.json").read_text(encoding="utf-8"))["exported_at"]
+        then = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).timestamp()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return (time.time() - then) / 60.0
+
+
+def ha_setup(profile: dict) -> str:
+    """The shell_command and automation that make Home Assistant write the extract for this profile's entities."""
+    cfg = profile.get("ha_export") or {}
+    extract = profile.get("ha_extract") or {}
+    entities = [cfg.get(k) for k in ("thermostat", "weather", "heater", "humidifier", "windows_open")]
+    entities = [e for e in entities if e] + [e for e in (cfg.get("tags") or {}).values() if e]
+    triggers = extract.get("triggers") or ([cfg["windows_open"]] if cfg.get("windows_open") else [])
+    command = ["python3 /config/gtex62/airgradient_extract.py", "--out /config/gtex62/airgradient_extract.json.gz",
+               f"--prefix {cfg.get('prefix')}"] + [f"--entity {e}" for e in entities]
+    lines = ["# 1. Copy gtex62-core/scripts/ha-side/airgradient_extract.py to /config/gtex62/airgradient_extract.py",
+             "",
+             "# 2. In configuration.yaml (add the entry under shell_command: if there is one), then restart Home Assistant",
+             "shell_command:", "  gtex62_airgradient_extract: >-"] + ["    " + c for c in command]
+    lines += ["", "# 3. A new automation: Settings > Automations & scenes > Create automation > Edit in YAML",
+              "alias: gtex62 AirGradient extract", "triggers:", '  - trigger: time_pattern', '    minutes: "/5"']
+    if triggers:
+        lines += ["  - trigger: state", "    entity_id:"] + [f"      - {e}" for e in triggers] + ['    to: ["on", "off"]']
+    lines += ["actions:", '  - delay: "00:00:35"      # the recorder writes to the database every 30 s',
+              "  - action: shell_command.gtex62_airgradient_extract", "mode: queued", "max: 3", "",
+              "# 4. In the engine's profile, where the share shows that file:", "# [ha_extract]",
+              '# path = "~/.local/ha-config/gtex62/airgradient_extract.json.gz"']
+    return "\n".join(lines)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--profile", default="indoor")
@@ -287,15 +325,27 @@ def main(argv=None):
     ap.add_argument("--humidifier", default=None, help="power sensor (W) of a plug that meters a humidifier (optional; adds humidifier_w and humidifier_power.csv)")
     ap.add_argument("--windows-open", default=None, dest="windows_open",
                     help="on/off helper (e.g. input_boolean.office_windows_open) that says the windows are open (optional; adds windows_open and windows_open.csv)")
+    ap.add_argument("--tag", action="append", default=None, dest="tags", metavar="LABEL=ENTITY",
+                    help="on/off helper marking an activity, repeatable (optional; written to tags.csv)")
     ap.add_argument("--keep-months", type=int, default=None, help="months kept live; older rows are archived (default 12, 0 = keep all live)")
     ap.add_argument("--max-silence-sec", type=float, default=None,
                     help="blank a minute when none of the fast sensors has recorded for this long (default 900)")
     ap.add_argument("--tz", default=None, help="IANA time zone for the local_time column (default: site.toml, else system)")
+    ap.add_argument("--min-age", type=float, default=0, metavar="MINUTES",
+                    help="do nothing if the last successful export is newer than this")
+    ap.add_argument("--print-ha-setup", action="store_true", help="print the Home Assistant side of the 30-hour extract and exit")
     ap.add_argument("--today", default=None, help=argparse.SUPPRESS)   # YYYY-MM-DD, for tests: the date the window is measured from
     args = ap.parse_args(argv)
 
     out_default, cfg_root = default_out(args.profile)
-    cfg = load_toml(cfg_root / "profiles" / "airgradient" / f"{args.profile}.toml").get("ha_export") or {}
+    profile = load_toml(cfg_root / "profiles" / "airgradient" / f"{args.profile}.toml")
+    cfg = profile.get("ha_export") or {}
+    if args.print_ha_setup:
+        if not cfg.get("prefix"):
+            print("set [ha_export] prefix and the entities in the airgradient profile first", file=sys.stderr)
+            return 2
+        print(ha_setup(profile))
+        return 0
     if cfg.get("enabled") is False:
         print("ha_export is disabled in the profile ([ha_export] enabled = false)")
         return 0
@@ -309,6 +359,8 @@ def main(argv=None):
     args.heater = pick(args.heater, "heater")
     args.humidifier = pick(args.humidifier, "humidifier")
     args.windows_open = pick(args.windows_open, "windows_open")
+    tags = dict(t.split("=", 1) for t in args.tags if "=" in t) if args.tags is not None else (cfg.get("tags") or {})
+    args.tags = {str(k).upper()[:8]: str(v) for k, v in tags.items() if v}
     zones = pick(args.zone_thermostats, "zone_thermostats", [])
     args.zone_thermostats = [str(z) for z in (zones if isinstance(zones, list) else [zones]) if z]
     args.max_silence_sec = float(pick(args.max_silence_sec, "max_silence_sec", DEFAULT_MAX_SILENCE_SEC))
@@ -331,10 +383,24 @@ def main(argv=None):
     else:
         tz, tzname = default_tz(cfg_root)
     args.ha_db = ha_db
+    out.mkdir(parents=True, exist_ok=True)
+    with open(out / ".export.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("another export is running; nothing to do")
+            return 0
+        age = export_age_min(out)
+        if args.min_age > 0 and age is not None and 0 <= age < args.min_age:
+            print(f"last export {age:.0f} minutes ago (--min-age {args.min_age:g}); nothing to do")
+            return 0
+        return run_export(args, out, tz, tzname, keep_months)
+
+
+def run_export(args, out, tz, tzname, keep_months):
     if not args.ha_db.exists():
         print(f"Home Assistant database not found: {args.ha_db} (is the mount up?)", file=sys.stderr)
         return 2
-    out.mkdir(parents=True, exist_ok=True)
     today = date.fromisoformat(args.today) if args.today else datetime.now(tz).date()
     cutoff = months_back(today, keep_months).isoformat() if keep_months else None
     archive_dir = out / "archive"
@@ -352,9 +418,8 @@ def main(argv=None):
                 continue
             rows = numeric_states(con, mid)
             unit = unit_of(con, mid)
-            if col == "temp_f" and unit and "C" in unit:
-                rows = [(t, None if v is None else v * 9.0 / 5.0 + 32.0) for t, v in rows]
-                unit = "F (converted from C)"
+            if col == "temp_f":
+                rows, unit = fahrenheit(rows, unit)
             series[col] = ([t for t, _ in rows], [v for _, v in rows])
             units[col], entities[col] = unit, eid
         if not series:
@@ -364,7 +429,6 @@ def main(argv=None):
         # thermostat: setpoint + whether the AC was cooling, held until the next change
         tmid = metadata_id(con, args.thermostat) if args.thermostat else None
         thermo = attr_states(con, tmid) if tmid is not None else []
-        t_ts = [t for t, _, _ in thermo]
 
         # metered space heater: its power held until the next change, like the thermostat
         hmid = metadata_id(con, args.heater) if args.heater else None
@@ -393,10 +457,7 @@ def main(argv=None):
         if args.windows_open:
             entities["windows_open"], units["windows_open"] = args.windows_open, "1 = on (windows open), 0 = off"
 
-        first = min(s[0][0] for s in series.values() if s[0])
-        last = max(s[0][-1] for s in series.values() if s[0])
-        start_min, end_min = (int(first // 60) + 1) * 60, int(last // 60) * 60 + 60   # first minute that has a prior reading, last whole minute
-        alive_ts = sorted(ts for col in FAST_SENSORS for ts in series.get(col, ([], []))[0])
+        start_min, end_min = minute_range(series)
         header = ["local_time", "utc_time"] + [c for c, _ in SENSORS] + ["dew_point_f", "thermostat_setpoint_f", "ac_cooling", "ac_fan_running", "ac_heating"]
         if args.heater:
             header.append("heater_w")
@@ -404,39 +465,16 @@ def main(argv=None):
             header.append("humidifier_w")
         if args.windows_open:
             header.append("windows_open")
-        rows = []
-        for m in range(start_min, end_min, 60):
-            vals = []
-            k = bisect.bisect_left(alive_ts, m) - 1
-            recording = k >= 0 and m - alive_ts[k] <= args.max_silence_sec
-            for col, _ in SENSORS:
-                ts, vs = series.get(col, ([], []))
-                i = bisect.bisect_left(ts, m) - 1          # last reading strictly before the minute starts
-                vals.append(round(vs[i], 2) if recording and i >= 0 and vs[i] is not None else None)
-            temp, rh = vals[SENSORS.index(("temp_f", "temperature"))], vals[SENSORS.index(("humidity_pct", "humidity"))]
-            dp = va.dewpoint_f(temp, rh)
-            j = bisect.bisect_left(t_ts, m) - 1
-            sp = cool = fan = heat = None
-            if j >= 0:
-                a = thermo[j][2]
-                sp = a.get("temperature")
-                cool = 1 if a.get("hvac_action") == "cooling" else (0 if a.get("hvac_action") else None)
-                heat = 1 if a.get("hvac_action") == "heating" else (0 if a.get("hvac_action") else None)
-                fs = a.get("fan_state")
-                fan = None if not fs else (1 if str(fs).lower().startswith("running") else 0)
-            row = [datetime.fromtimestamp(m, tz).strftime("%Y-%m-%d %H:%M"),
-                   datetime.fromtimestamp(m, timezone.utc).strftime("%Y-%m-%d %H:%M")] + vals + \
-                  [None if dp is None else round(dp, 2), sp, cool, fan, heat]
-            if args.heater:
-                hi = bisect.bisect_left(h_ts, m) - 1
-                row.append(round(h_vals[hi], 2) if hi >= 0 and h_vals[hi] is not None else None)
-            if args.humidifier:
-                ui = bisect.bisect_left(u_ts, m) - 1
-                row.append(round(u_vals[ui], 2) if ui >= 0 and u_vals[ui] is not None else None)
-            if args.windows_open:
-                wi = bisect.bisect_left(w_ts, m) - 1
-                row.append(w_vals[wi] if wi >= 0 else None)
-            rows.append(row)
+        extras = {}
+        if args.heater:
+            extras["heater_w"] = (h_ts, h_vals, 2)
+        if args.humidifier:
+            extras["humidifier_w"] = (u_ts, u_vals, 2)
+        if args.windows_open:
+            extras["windows_open"] = (w_ts, w_vals, None)
+        rows = [[datetime.fromtimestamp(m, tz).strftime("%Y-%m-%d %H:%M"), datetime.fromtimestamp(m, timezone.utc).strftime("%Y-%m-%d %H:%M")]
+                + [row[c] for c in header[2:]]
+                for m, row in minute_rows(series, thermo, extras, start_min, end_min, args.max_silence_sec)]
         merged_indoor, arch = merge_csv(out / "indoor_1min.csv", header, rows, ["utc_time"], "utc_time", cutoff, archive_dir)
         moved = dict(arch)
 
@@ -493,6 +531,21 @@ def main(argv=None):
             merged_wopen, arch = merge_csv(out / "windows_open.csv", ["utc_time", "local_time", "windows_open"], orows, ["utc_time"], "utc_time", cutoff, archive_dir)
             moved.update(arch)
 
+        merged_tags = None
+        if args.tags:
+            grows = []
+            for label, eid in sorted(args.tags.items()):
+                gmid = metadata_id(con, eid)
+                if gmid is None:
+                    print(f"tag {label}: {eid} not found in the recorder database (create the helper and toggle it once)", file=sys.stderr)
+                    continue
+                grows += [[iso(ts), datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d %H:%M:%S"), label, v]
+                          for ts, v in onoff_states(con, gmid) if v is not None]
+            grows.sort(key=lambda r: (r[0], r[2]))
+            merged_tags, arch = merge_csv(out / "tags.csv", ["utc_time", "local_time", "tag", "state"], grows,
+                                          ["utc_time", "tag"], "utc_time", cutoff, archive_dir)
+            moved.update(arch)
+
         srows = []
         for sid, unit, st_ts, mean, mn, mx in con.execute(
                 "select m.statistic_id, m.unit_of_measurement, s.start_ts, s.mean, s.min, s.max from statistics s "
@@ -520,6 +573,7 @@ def main(argv=None):
             "heater_power.csv": span(merged_heater, 0) if merged_heater is not None else None,
             "humidifier_power.csv": span(merged_humid, 0) if merged_humid is not None else None,
             "windows_open.csv": span(merged_wopen, 0) if merged_wopen is not None else None,
+            "tags.csv": span(merged_tags, 0) if merged_tags is not None else None,
             "statistics_hourly.csv": span(merged_stats, 1)}.items() if v is not None},
         "retention": {"keep_months": keep_months, "cutoff": cutoff, "archive_dir": "archive",
                       "moved_this_run": moved, "archive_files": archive_listing(archive_dir)},
