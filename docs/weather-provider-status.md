@@ -157,7 +157,8 @@ from OpenWeather's `/data/2.5/weather`.
 
 `wx_code` is OpenWeather's own condition-ID space (200s thunderstorm, 300s drizzle, 500s
 rain, 600s snow, 700s atmosphere, 800s clear/clouds, 900s extreme) — passed through
-unmapped; any icon/label mapping is a display-side concern. `units` is the profile's `[request] units`: with `metric`,
+unmapped; any icon/label mapping is a display-side concern. `units` is the units the cached response was requested in
+(the profile's `[request] units`, or the previous setting while a fetch after a change is still failing): with `metric`,
 `temp_f` holds Celsius and `wind_mph` metres per second despite their names, so a reader that needs Fahrenheit must
 check it. All numeric fields
 (`temp_f`/`humidity_pct`/`pressure_hpa`/`cloud_percent`/`wind_deg`/`wind_mph`/`wx_code`)
@@ -175,6 +176,7 @@ day).
 {
   "generated_at": "2026-08-31T14:23:00Z",
   "timezone": "America/Chicago",
+  "units": "imperial",
   "days": [
     {
       "day_name": "MON",
@@ -189,9 +191,14 @@ day).
 }
 ```
 
+`units` works as in `current.json` (`high_f`/`low_f` hold Celsius with `metric`). Each raw file records the units it was
+requested in (`request_units`), and one fetched in other units is refetched whatever its age. Test:
+`tests/weather/test_fetch_openweather.py`.
+
 Up to 6 days (`.[:6]`), today included and clamped to today's already-observed high/low
 via `current.json`'s live `temp_f` (`[$raw_hi, $current_temp] | max`/`min`) so an
-early-morning forecast row doesn't under-report a high the day has already reached.
+early-morning forecast row doesn't under-report a high the day has already reached (skipped while the two raw files are
+in different units).
 Representative row for icon/condition selection is the 10:00–16:00 local slot when
 present (`$mid`), falling back to the day's first row otherwise. `wx_code` picks the
 day's most "significant" condition via a fixed severity rank (thunderstorm > freezing

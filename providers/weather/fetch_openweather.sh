@@ -138,13 +138,25 @@ is_fresh() {
   # Fresh = under 80% of the TTL, not strictly under it: refresh_loop ticks land one TTL apart
   # and this file's mtime is set slightly after the check, so a strict `age < TTL` can read a
   # tick-old cache as fresh and skip every other tick (real cadence up to 2x TTL).
-  [[ $(( $(date +%s) - mtime )) -lt $(( TTL * 4 / 5 )) ]]
+  [[ $(( $(date +%s) - mtime )) -lt $(( TTL * 4 / 5 )) ]] || return 1
+  # A response fetched in other units is stale however new it is.
+  [[ "$(jq -r '.request_units // empty' "$path" 2>/dev/null)" == "$UNITS" ]]
 }
 
 fetch_url() {
   local url="$1"
   local out="$2"
   curl -fsS --max-time 8 "$url" > "$out" 2>>"$LOG_FILE"
+}
+
+# The response does not say which units it is in, so the cached copy records the ones requested.
+# Fails, leaving the old cache alone, unless the response passes the shape check.
+store_raw() {
+  local src="$1"
+  local out="$2"
+  local shape="$3"
+  jq -ce --arg u "$UNITS" "if $shape then . + {request_units: \$u} else empty end" "$src" > "$src.units" 2>/dev/null || return 1
+  mv -f "$src.units" "$out"
 }
 
 TMP_CURRENT="$TMP_DIR/weather_${PROFILE_ID}_current.tmp"
@@ -158,22 +170,22 @@ URL_FORECAST="https://api.openweathermap.org/data/2.5/forecast?lat=${LAT}&lon=${
 # into this flag. Same split as aviation's METAR_STATE/TAF_STATE.
 CURRENT_STATE="ok"
 if ! is_fresh "$RAW_CURRENT"; then
-  if fetch_url "$URL_CURRENT" "$TMP_CURRENT" && jq -e '.weather and .main and .wind and .clouds' "$TMP_CURRENT" >/dev/null 2>&1; then
-    mv -f "$TMP_CURRENT" "$RAW_CURRENT"
+  if fetch_url "$URL_CURRENT" "$TMP_CURRENT" && store_raw "$TMP_CURRENT" "$RAW_CURRENT" '.weather and .main and .wind and .clouds'; then
+    rm -f "$TMP_CURRENT"
     CURRENT_STATE="ok"
   else
-    rm -f "$TMP_CURRENT"
+    rm -f "$TMP_CURRENT" "$TMP_CURRENT.units"
     CURRENT_STATE="error"
   fi
 fi
 
 FORECAST_STATE="ok"
 if ! is_fresh "$RAW_FORECAST"; then
-  if fetch_url "$URL_FORECAST" "$TMP_FORECAST" && jq -e '.list and .city' "$TMP_FORECAST" >/dev/null 2>&1; then
-    mv -f "$TMP_FORECAST" "$RAW_FORECAST"
+  if fetch_url "$URL_FORECAST" "$TMP_FORECAST" && store_raw "$TMP_FORECAST" "$RAW_FORECAST" '.list and .city'; then
+    rm -f "$TMP_FORECAST"
     FORECAST_STATE="ok"
   else
-    rm -f "$TMP_FORECAST"
+    rm -f "$TMP_FORECAST" "$TMP_FORECAST.units"
     FORECAST_STATE="error"
   fi
 fi
@@ -203,7 +215,7 @@ jq -n \
       lon: ($c.coord.lon // empty),
       timezone: $timezone
     },
-    units: $units,          # temp_f and wind_mph are in these units despite their names
+    units: ($c.request_units // $units),   # temp_f and wind_mph are in these units despite their names
     temp_f: ($c.main.temp // empty),
     humidity_pct: ($c.main.humidity // empty),
     pressure_hpa: ($c.main.pressure // empty),
@@ -221,15 +233,18 @@ jq -n \
   --slurpfile fc "$RAW_FORECAST" \
   --slurpfile cur "$RAW_CURRENT" \
   --arg timezone "$TZ_NAME" \
+  --arg units "$UNITS" \
   --arg generated_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '
   ($fc[0]) as $root |
   ($cur[0]) as $current |
   ($root.city.timezone // 0) as $tz |
   (now + $tz | gmtime | strftime("%Y-%m-%d")) as $today |
+  ($root.request_units // $units) as $fc_units |
   {
     generated_at: $generated_at,
     timezone: $timezone,
+    units: $fc_units,       # high_f and low_f are in these units despite their names
     days: (
       $root.list
       | map(. + {
@@ -245,7 +260,7 @@ jq -n \
           ([ .[] | (.weather[0].id // empty) ] | map(tonumber)) as $all_wx |
           (max_by(.main.temp).main.temp) as $raw_hi |
           (min_by(.main.temp).main.temp) as $raw_lo |
-          ($current.main.temp // empty) as $current_temp |
+          (if ($current.request_units // $units) == $fc_units then $current.main.temp else null end) as $current_temp |
           {
             day_name: ($rep.local_dt | gmtime | strftime("%a") | ascii_upcase),
             date: ($rep.local_dt | gmtime | strftime("%Y-%m-%d")),

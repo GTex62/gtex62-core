@@ -18,6 +18,13 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## Unreleased
+
+Fixes the `weather` domain after a change of `[request] units`: a cached response fetched in the old units was labelled
+with the new ones until it expired (longer if the next fetch failed), so 52 F could be read, and logged, as 52 C. The raw
+cache files now record the units they were requested in, a mismatch forces a refetch, and `forecast_daily.json` gains a
+`units` field.
+
 ## 0.22.1 — 2026-12-10
 
 Fixes the `airgradient` domain for Celsius setups: with the weather profile on `units = "metric"`, the advisor read outdoor
