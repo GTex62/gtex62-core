@@ -164,7 +164,8 @@ def load(path: Path, profile: dict):
         weather = []
         for r in raw(cfg.get("weather")):
             if r[0] >= begin and len(r) > 2:
-                weather.append((float(r[0]), rs.number(r[2].get("temperature")), rs.number(r[2].get("dew_point"))))
+                a = rs.weather_fahrenheit(r[2])
+                weather.append((float(r[0]), rs.number(a.get("temperature")), rs.number(a.get("dew_point"))))
         tags = []
         for label, eid in (cfg.get("tags") or {}).items():
             for r in raw(eid):

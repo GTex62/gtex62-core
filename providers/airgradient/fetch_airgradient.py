@@ -220,6 +220,25 @@ def build_reading(payload: dict, carry: dict, now: float, max_age: float):
 # Outdoor inputs for the advisor (read-only; other domains own these files)
 # -----------------------------------------------------------------------
 
+def weather_cache() -> dict:
+    wx = read_json(CACHE_ROOT / "shared" / "weather" / WEATHER_PROFILE / "current.json")
+    return wx if isinstance(wx, dict) else {}
+
+
+def outdoor_fahrenheit(wx: dict):
+    """The weather cache's temperature in Fahrenheit. Its `units` field is the weather profile's [request] units."""
+    t = va.num(wx.get("temp_f"))
+    if t is None or wx.get("units") not in ("metric", "standard"):
+        return t
+    celsius = t if wx["units"] == "metric" else t - 273.15
+    return round(celsius * 9.0 / 5.0 + 32.0, 2)
+
+
+def display_unit(wx: dict) -> str:
+    """"C" when the weather profile asks for metric. Every temperature the provider stores stays Fahrenheit."""
+    return "C" if wx.get("units") in ("metric", "standard") else "F"
+
+
 def gather_outdoor(now: float, air_max_age: float, wx_max_age: float):
     """Returns (advisor `out` dict, flags for status.json). Missing or stale inputs only switch off
     the rules that need them."""
@@ -238,11 +257,11 @@ def gather_outdoor(now: float, air_max_age: float, wx_max_age: float):
             flags["pm_source"] = "airnow"
         elif va.num(sel.get("pm2_5")) is not None:
             flags["pm_source"] = "owm"
-    wx = read_json(CACHE_ROOT / "shared" / "weather" / WEATHER_PROFILE / "current.json")
-    if isinstance(wx, dict):
+    wx = weather_cache()
+    if wx:
         upd = parse_iso(wx.get("provider_updated_at"))
         flags["wx_fresh"] = upd is not None and -60 <= now - upd <= wx_max_age
-        out.update(temp_f=wx.get("temp_f"), rh=wx.get("humidity_pct"))
+        out.update(temp_f=outdoor_fahrenheit(wx), rh=wx.get("humidity_pct"))
     out.update(air_fresh=flags["air_fresh"], wx_fresh=flags["wx_fresh"], pm_source=flags["pm_source"])
     out.update(air_extras(now))
     return out, flags
@@ -792,7 +811,7 @@ def write_history(profile: dict, now: float, context: dict, reason: str):
 
 def history_context(now: float, rain_min=None) -> dict:
     """Outdoor facts for the history's remarks."""
-    return {**air_extras(now), "wind": gather_wind(now), "rain_min": rain_min}
+    return {**air_extras(now), "wind": gather_wind(now), "rain_min": rain_min, "temp_unit": display_unit(weather_cache())}
 
 
 # -----------------------------------------------------------------------
@@ -860,7 +879,8 @@ def main():
         log(f"ha extract failed: {type(exc).__name__}: {exc}")
     prev = read_json(STATUS_JSON)
     prev = prev if isinstance(prev, dict) and prev.get("collector") == "airgradient" else None
-    cfg = advisor_cfg(profile)
+    temp_unit = display_unit(weather_cache())
+    cfg = {**advisor_cfg(profile), "temp_unit": temp_unit}
     adv = va.Advisor.from_state(state["advisor"], cfg) if state.get("advisor") else va.Advisor(cfg)
 
     try:
@@ -869,7 +889,7 @@ def main():
         log(f"fetch failed: {exc}")
         # Hold: the advisor is not stepped, the last readings and verdict stay, generated_at does not move.
         doc = dict(prev) if prev else envelope("degraded", label, "", now)
-        doc.update(state="degraded", label=label, attempted_at=iso(now), note=f"device unreachable: {exc}")
+        doc.update(state="degraded", label=label, temp_unit=temp_unit, attempted_at=iso(now), note=f"device unreachable: {exc}")
         doc["device"] = dict(doc.get("device") or {}, host=host)
         if advisor_on and state.get("advisor"):
             flags = (doc.get("ventilation") or {}).get("outdoor") or {}
@@ -981,7 +1001,7 @@ def main():
                    device={"host": host, "serialno": payload.get("serialno"), "model": payload.get("model"),
                            "firmware": payload.get("firmware")},
                    ventilation=vent, trend=trend_now, trend_from_ha=trend_from_ha,
-                   extremes=extremes_now, extremes_span_h=extremes_span_h, notices=notices, **reading)
+                   extremes=extremes_now, extremes_span_h=extremes_span_h, notices=notices, temp_unit=temp_unit, **reading)
     write_status(doc)
     write_history(profile, now, history_context(now, out.get("rain_min")), (vent or {}).get("reason") or "")
     return 0

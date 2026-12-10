@@ -24,7 +24,7 @@ import time
 SUFFIXES = ("carbon_dioxide", "pm0_3", "pm1", "pm2_5", "pm10", "voc_index", "temperature", "humidity", "nox_index")
 # attributes kept per row, for the entities whose attributes matter
 ATTR_DOMAINS = ("climate.", "weather.")
-ATTRS = ("hvac_action", "temperature", "current_temperature", "fan_mode", "fan_state", "humidity", "dew_point")
+ATTRS = ("hvac_action", "temperature", "current_temperature", "fan_mode", "fan_state", "humidity", "dew_point", "temperature_unit")
 
 
 def parse_attrs(raw):

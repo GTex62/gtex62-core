@@ -138,6 +138,13 @@ check("thermostat setpoint carried, AC idle then cooling from the change",
       ind[2]["thermostat_setpoint_f"] == "76" and ind[2]["ac_cooling"] == "0" and ind[4]["ac_cooling"] == "1", f"{ind[2]['ac_cooling']} {ind[4]['ac_cooling']}")
 check("PM, VOC, NOx, humidity columns present", ind[1]["pm25_ugm3"] == "3.0" and ind[1]["voc_index"] == "50.0" and ind[1]["humidity_pct"] == "50.0" and ind[1]["nox_index"] == "2.0")
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "providers" / "airgradient"))
+import ha_resample  # noqa: E402
+metric = ha_resample.weather_fahrenheit({"temperature": 20, "dew_point": 10, "temperature_unit": "°C", "humidity": 60})
+imperial = {"temperature": 68, "dew_point": 50, "temperature_unit": "°F"}
+check("Celsius weather is converted; Fahrenheit and unmarked weather are left alone",
+      (metric["temperature"], metric["dew_point"], metric["humidity"]) == (68.0, 50.0, 60)
+      and ha_resample.weather_fahrenheit(imperial) is imperial and ha_resample.weather_fahrenheit({"temperature": 20}) == {"temperature": 20})
 wx = rows(out / "outdoor_weather.csv")
 check("outdoor weather rows with their attributes", len(wx) == 2 and wx[0]["condition"] == "sunny" and wx[1]["temperature"] == "69" and wx[1]["dew_point"] == "55.5", str(wx))
 th = rows(out / "thermostat.csv")

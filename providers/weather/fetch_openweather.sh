@@ -188,6 +188,7 @@ jq -n \
   --arg profile "$PROFILE_ID" \
   --arg provider "$PROVIDER" \
   --arg timezone "$TZ_NAME" \
+  --arg units "$UNITS" \
   --arg generated_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   '
   ($cur[0]) as $c |
@@ -202,6 +203,7 @@ jq -n \
       lon: ($c.coord.lon // empty),
       timezone: $timezone
     },
+    units: $units,          # temp_f and wind_mph are in these units despite their names
     temp_f: ($c.main.temp // empty),
     humidity_pct: ($c.main.humidity // empty),
     pressure_hpa: ($c.main.pressure // empty),

@@ -52,6 +52,8 @@ prompt had short ticks inside the plot area; dropped).
 ## Values
 
 - Top line: the current reading. PM2.5, TEMP and DEW show `indoor/outdoor`; CO2, VOC and NOX indoor only.
+- TEMP and DEW follow `temp_unit` from the engine (the weather profile's units): the label, the numbers, the range and their
+  Watch Log values. The data and the plot scales stay Fahrenheit. A range with a minus sign reads `-3 TO 4`.
 - Second line: the **indoor** 24-hour low-high, for every row but NOX. The key says `NOW = IN/OUT  24H = IN LO-HI`.
 - A number reverses only because the advisor says that input matters. The widget has no thresholds. Nothing reverses in
   shadow mode, and NOX never does.

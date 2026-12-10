@@ -287,6 +287,14 @@ check("the advisor holds the codes and the latches, and they survive a state rou
 old = {k: v for k, v in adv.to_state().items() if k not in ("needs", "blocks")}
 check("a state saved before the codes existed loads with empty lists", va.Advisor.from_state(old).needs == [])
 
+cold = dict(co2=500, pm25=2, voc=50, temp_f=72, rh=45)
+f, c = (va.advise(cold, clean(temp_f=50, rh=60), cfg={"temp_unit": u}) for u in "FC")
+check("Celsius changes the wording of an outdoor temperature, not the verdict",
+      (f["reason"], c["reason"], f["verdict"] == c["verdict"], f["blocks"] == c["blocks"])
+      == ("Keep windows closed: outdoor 50F", "Keep windows closed: outdoor 10C", True, True), str((f["reason"], c["reason"])))
+c = va.advise(dict(cold, rh=75, dp_rise_30=9), cfg={"temp_unit": "C"})
+check("...and a dew point rise is converted as a difference (+9F is +5C)", "(dew point +5C in 30 min)" in c["reason"], c["reason"])
+
 print()
 if FAILURES:
     print(f"{len(FAILURES)} FAILED: " + "; ".join(FAILURES))

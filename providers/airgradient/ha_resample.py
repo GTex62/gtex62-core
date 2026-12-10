@@ -39,6 +39,18 @@ def fahrenheit(rows, unit):
     return rows, unit
 
 
+def weather_fahrenheit(attrs):
+    """A weather entity's attributes with temperature and dew_point in Fahrenheit."""
+    if "C" not in str(attrs.get("temperature_unit") or ""):
+        return attrs
+    out = dict(attrs)
+    for key in ("temperature", "dew_point"):
+        v = number(out.get(key))
+        if v is not None:
+            out[key] = round(v * 9.0 / 5.0 + 32.0, 1)
+    return out
+
+
 def minute_range(series):
     """(first minute that has a prior reading, end) as epochs for range(start, end, 60); None without readings."""
     have = [s for s in series.values() if s[0]]

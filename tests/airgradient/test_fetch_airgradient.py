@@ -310,6 +310,16 @@ def drive(sc, steps, **payload):
 clean_air = dict(aqi=40, pm25=3.0, pm10=5.0, owm_pm25=9.0, owm_pm10=10.0, values={"pm2_5": 3.0})
 clean_wx = dict(temp_f=76.0, humidity_pct=50)   # inside the 55-85 F band, not 5 F cooler than the 78.6 F room
 
+sc = Scenario(advisor_extra="shadow = true", air=clean_air, wx=dict(temp_f=20.0, humidity_pct=50, units="metric"))
+s = drive(sc, 4, rco2=1200)
+v = s["ventilation"]
+check("metric weather: 20 C counts as 68 F, so the window advice is not blocked", v["verdict"] == "OPEN" and v["blocks"] == [],
+      v["reason"])
+check("...and status.json asks for Celsius while keeping Fahrenheit values", (s["temp_unit"], s["temp_f"]) == ("C", 78.6), str(s.get("temp_unit")))
+sc = Scenario(advisor_extra="shadow = true", air=clean_air, wx=dict(temp_f=5.0, humidity_pct=50, units="metric"))
+v = drive(sc, 4, rco2=900)["ventilation"]
+check("...and a cold metric day is worded in Celsius", "outdoor 5C" in v["reason"], v["reason"])
+
 sc = Scenario(advisor_extra="shadow = true", air=clean_air, wx=clean_wx)
 s = drive(sc, 4, rco2=1200)
 v = s["ventilation"]

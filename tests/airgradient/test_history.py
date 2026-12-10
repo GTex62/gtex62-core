@@ -188,6 +188,9 @@ ctx = {"aq_forecast": {"aqi": 112, "pollutant": "PM2.5", "day": "tomorrow"}, "wi
 r = hi.build(NOW, engine, ha, [], [], [], TRIG, ctx, reason="Close windows: NWS Air Quality Alert in effect")["remarks"]
 check("remarks: forecast, wind, rain, and no repeat of the header", [x["kind"] for x in r] ==
       ["rh_low", "aq_forecast", "nws", "rain", "wind"] and r[2]["event"] == "Air Stagnation Advisory", str(r))
+check("the display unit comes from the context, Fahrenheit without one",
+      (hi.build(NOW, engine, [], [], [], [], TRIG, {"temp_unit": "C"})["temp_unit"],
+       hi.build(NOW, engine, [], [], [], [], TRIG)["temp_unit"]) == ("C", "F"))
 check("empty inputs build", hi.build(NOW, [], [], [], [], [], TRIG)["events"] != None)  # noqa: E711
 check("JSON safe", json.dumps(d, allow_nan=False) is not None)
 check("the file stays small", len(json.dumps(d, separators=(",", ":"))) < 40_000, str(len(json.dumps(d))))

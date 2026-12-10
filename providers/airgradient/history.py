@@ -437,6 +437,7 @@ def build(now, engine, ha, weather, air_pm, tags, triggers, context=None, cfg=No
     return {
         "v": 1, "now": int(now), "t0": t0, "bin_s": BIN_S, "n": N_BINS,
         "ha_as_of": ha_as_of, "ha_stale": stale,
+        "temp_unit": context.get("temp_unit") or "F",       # what to show; the series here are Fahrenheit
         "triggers": triggers,
         "indoor": ind_bins, "range24": range24,
         "outdoor": outdoor, "outdoor_now": outdoor_now,

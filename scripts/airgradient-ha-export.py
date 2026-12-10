@@ -33,7 +33,8 @@ Writes, under <data_root>/airgradient/<profile>/ha_export/ (data_root from core.
                            and the thermostat's setpoint, whether the AC was cooling and whether the air
                            handler's fan was running (it pulses on its own in "Circulation" mode), and whether it
                            was heating (`ac_heating`, from the same thermostat as `ac_cooling`)
-    outdoor_weather.csv    HA's own outdoor weather entity (temperature, humidity, dew point, ...), as recorded
+    outdoor_weather.csv    HA's own outdoor weather entity (temperature, humidity, dew point, ...), as recorded;
+                           temperature and dew point converted to Fahrenheit when HA records Celsius
     thermostat.csv         thermostat state changes
     zone_thermostats.csv   optional: state changes of other zones' thermostats (one row per change, an `entity`
                            column), for comparing the rooms of a house with the AirGradient room
@@ -90,7 +91,7 @@ except ImportError:  # pragma: no cover
 HOME = Path.home()
 CORE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CORE / "providers" / "airgradient"))
-from ha_resample import DEFAULT_MAX_SILENCE_SEC, SENSORS, fahrenheit, minute_range, minute_rows  # noqa: E402
+from ha_resample import DEFAULT_MAX_SILENCE_SEC, SENSORS, fahrenheit, minute_range, minute_rows, weather_fahrenheit  # noqa: E402
 
 DEFAULT_KEEP_MONTHS = 12
 WEATHER_ATTRS = ("temperature", "humidity", "dew_point", "pressure", "wind_speed", "wind_bearing", "visibility")
@@ -478,10 +479,11 @@ def run_export(args, out, tz, tzname, keep_months):
         merged_indoor, arch = merge_csv(out / "indoor_1min.csv", header, rows, ["utc_time"], "utc_time", cutoff, archive_dir)
         moved = dict(arch)
 
-        # outdoor weather entity, as recorded
+        # outdoor weather entity, as recorded; temperature and dew point in Fahrenheit like the indoor columns
         wmid = metadata_id(con, args.weather) if args.weather else None
         wrows = []
         for ts, st, a in (attr_states(con, wmid) if wmid is not None else []):
+            a = weather_fahrenheit(a)
             wrows.append([iso(ts), datetime.fromtimestamp(ts, tz).strftime("%Y-%m-%d %H:%M:%S"), st] + [a.get(k) for k in WEATHER_ATTRS])
         w_header = ["utc_time", "local_time", "condition"] + list(WEATHER_ATTRS)
         merged_weather = None

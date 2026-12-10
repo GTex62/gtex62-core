@@ -259,6 +259,7 @@ refers here.
     "voc_index": { "hi": 488, "lo": 22 }
   },
   "extremes_span_h": 168,
+  "temp_unit": "F",
   "notices": [
     { "type": "pm_spike", "text": "PM SPIKE // 2.5: 99", "since": "2026-10-24T23:51:00Z", "expires_at": "2026-10-25T00:51:00Z" }
   ]
@@ -299,6 +300,11 @@ and nothing fires without a baseline (a fresh start). A notice holds until the r
 (PM) or within 75 of it (VOC), frozen when the notice starts so a long event cannot raise its own bar, and for at most 60 minutes. The text
 states what was measured and never guesses a cause. Notices are independent of the advisor: the advisor's own alert text takes the DATA line when
 there is one, and a remaining notice shows when it ends. Each entry has `type`, `text` (at most 29 characters), `since` and `expires_at`. The list also carries outdoor facts, no detection involved: an NWS air-quality, smoke or dust product in effect (`NWS AIR QUALITY ALERT`, `NWS AIR STAGNATION ADVISORY`, with the product's own times, so they outlast the 60-minute alert cap) and an AirNow action day (`AQI ACTION DAY: PM2.5 112`).
+
+**Temperature units.** Every temperature the provider stores or compares is Fahrenheit, whatever the weather profile asks for:
+the outdoor reading is converted from the weather cache's `units`, and Home Assistant's Celsius readings (indoor sensor and
+weather entity) are converted as they are read. `temp_unit` (`C` when the weather profile's `[request] units` is `metric` or
+`standard`, else `F`) says what a display should show, and the advisor words its temperatures in that unit.
 
 `carried_fields` has entries such as `{"field": "temp_f", "age_sec": 31}` when the device omitted a
 field and the previous value was reused.
@@ -360,6 +366,7 @@ OSA's reads of `status.json` stay light. A failure is logged and leaves `status.
 | Field | Meaning |
 | --- | --- |
 | `v`, `now`, `t0`, `bin_s`, `n` | Version 1; build time; start of the first bin; 300 s; 288 bins |
+| `temp_unit` | `F` or `C`: what to show. The series stay Fahrenheit |
 | `indoor.<metric>` | `co2_ppm`, `voc_index`, `nox_index`, `pm25_ugm3`, `temp_f`, `dew_point_f`: mean per bin, maximum for PM2.5, null for a hole |
 | `range24.<metric>` | Indoor `[low, high]` of the window, from the minutes |
 | `outdoor.<metric>` | `v` and `fill` (a string, `1` where the bin came from a fill source) for `pm25_ugm3`, `temp_f`, `dew_point_f` |

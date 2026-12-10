@@ -21,6 +21,7 @@ DEFAULTS = dict(
     cool_indoor=78, cool_delta=5, out_hot=85, out_cold=55,
     pollen_note=50, pollen_threshold=80, pollen_categories=('tree', 'grass'),
     window_facing_deg=None, wind_side_deg=90,
+    temp_unit='F',     # 'C' only changes the wording: every temperature input and threshold is Fahrenheit
 )
 
 # National Weather Service products that close the windows (event name, the words on the alert line), most urgent first.
@@ -102,6 +103,8 @@ def advise(ind, out=None, latched=frozenset(), pollen=None, cfg=None):
 
     severe = hi(co2, c['co2_severe']) or hi(voc, c['voc_need'])
     sev = 'severe' if severe else 'normal'
+    celsius = c['temp_unit'] == 'C'
+    unit = 'C' if celsius else 'F'
 
     def res(verdict, reason, cls, needs=(), blocks=(), notes=(), alert=''):
         return dict(verdict=verdict, severity=sev, reason=reason, cls=cls,
@@ -136,7 +139,7 @@ def advise(ind, out=None, latched=frozenset(), pollen=None, cfg=None):
     # 2. indoor humidity trip (needs no outdoor data)
     tripped = rh is not None and humid_trip(rh, rise, 'humid' in latched, c)
     if tripped and not drier:
-        why = f"humidity {rh:.0f}%" + (f" (dew point {rise:+.0f}F in 30 min)" if rise >= 2 else '')
+        why = f"humidity {rh:.0f}%" + (f" (dew point {rise * 5 / 9 if celsius else rise:+.0f}{unit} in 30 min)" if rise >= 2 else '')
         if severe:
             first = f"CO2 {co2:.0f} PPM" if hi(co2, c['co2_severe']) else f"VOC {voc:.0f}"
             bad = [(k,) for k, v, limit in (('co2', co2, c['co2_severe']), ('voc', voc, c['voc_need']))
@@ -165,7 +168,7 @@ def advise(ind, out=None, latched=frozenset(), pollen=None, cfg=None):
         if wetter and rh is not None and rh >= c['rh_block']:
             blocks.append(('humid_out', 'outdoor air is more humid'))
         if otemp > c['out_hot'] or otemp < c['out_cold']:
-            blocks.append(('temp', f"outdoor {otemp:.0f}F"))
+            blocks.append(('temp', f"outdoor {(otemp - 32) * 5 / 9 if celsius else otemp:.0f}{unit}"))
         elif tin is not None and tin > c['cool_indoor'] and otemp <= tin - c['cool_delta']:
             needs.append(('cool', 'free cooling available', 'COOLER OUTSIDE'))
     if soft_pm and o25 > c['pm_enter'] and pm is not None and o25 >= pm + c['pm_margin']:

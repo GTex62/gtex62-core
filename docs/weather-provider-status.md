@@ -142,6 +142,7 @@ from OpenWeather's `/data/2.5/weather`.
     "lon": -89.75,
     "timezone": "America/Chicago"
   },
+  "units": "imperial",
   "temp_f": 91.4,
   "humidity_pct": 58,
   "pressure_hpa": 1015,
@@ -156,7 +157,9 @@ from OpenWeather's `/data/2.5/weather`.
 
 `wx_code` is OpenWeather's own condition-ID space (200s thunderstorm, 300s drizzle, 500s
 rain, 600s snow, 700s atmosphere, 800s clear/clouds, 900s extreme) — passed through
-unmapped; any icon/label mapping is a display-side concern. All numeric fields
+unmapped; any icon/label mapping is a display-side concern. `units` is the profile's `[request] units`: with `metric`,
+`temp_f` holds Celsius and `wind_mph` metres per second despite their names, so a reader that needs Fahrenheit must
+check it. All numeric fields
 (`temp_f`/`humidity_pct`/`pressure_hpa`/`cloud_percent`/`wind_deg`/`wind_mph`/`wx_code`)
 are `jq`'s `empty` (key omitted from the JSON entirely, not `null`) if the corresponding
 upstream field is missing — the response-shape validation at fetch time makes this rare

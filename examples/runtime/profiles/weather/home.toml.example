@@ -10,6 +10,7 @@ name = "home"
 # timezone =
 
 [request]
+# "metric" makes the numbers Celsius and m/s; the ENV suite then shows Celsius.
 units = "imperial"
 lang = "en"
 cache_ttl_sec = 300
