@@ -18,6 +18,36 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## 0.22.1 — 2026-12-10
+
+Fixes the `airgradient` domain for Celsius setups: with the weather profile on `units = "metric"`, the advisor read outdoor
+Celsius as Fahrenheit and could advise wrongly. Nothing changes for `imperial`.
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. If Home Assistant records Celsius and you use the 30-hour extract, copy
+`scripts/ha-side/airgradient_extract.py` to the Home Assistant machine again.
+
+### Fixed
+
+- `airgradient`: outdoor temperature from a `metric` or `standard` weather profile is converted to Fahrenheit before the advisor,
+  the input log and `history.json` use it.
+- `airgradient`: Home Assistant weather recorded in Celsius is converted in the export and the extract, as the indoor sensor
+  already was. Rows archived before this stay as they were.
+
+### Added
+
+- `weather`: `current.json` records its `units`.
+- `airgradient`: `temp_unit` in `status.json` and `history.json`; the advisor words temperatures in Celsius for metric setups
+  (the ENV suite 0.1.1 shows them that way).
+
+---
+
 ## 0.22.0 — 2026-12-10
 
 Engine support for the new `gtex62-env` suite, an indoor air console for the AirGradient sensor: the last 24 hours in
