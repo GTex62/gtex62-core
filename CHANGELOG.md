@@ -18,6 +18,42 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## 0.22.0 — 2026-12-10
+
+Engine support for the new `gtex62-env` suite, an indoor air console for the AirGradient sensor: the last 24 hours in
+`history.json`, a ranked log of what changed, and Home Assistant data a few minutes old instead of a day. Everything new is opt-in.
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. If you installed the Home Assistant export timer, copy the service file again (it gained `--min-age 10`):
+
+```bash
+cp systemd/user/gtex62-airgradient-ha-export.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+```
+
+For the ENV suite, see its README and the new keys in `examples/runtime/profiles/airgradient/indoor.toml.example`.
+
+### Added
+
+- `airgradient`: `shared/airgradient/<profile>/history.json` (`[history] enabled`): 24 hours of indoor and outdoor series, window,
+  humidifier, heater and HVAC strips, ranked events and remarks. Rules in `docs/airgradient-provider-design.md`.
+- `airgradient`: a 30-hour extract written on the Home Assistant machine (`scripts/ha-side/airgradient_extract.py`, `[ha_extract]`);
+  `airgradient-ha-export.py --print-ha-setup` prints what to add to Home Assistant. It also fills the trend columns.
+- `airgradient`: `ventilation.needs`, `blocks` and `latched` in `status.json`.
+- Export: on/off helpers marking an activity (`[ha_export.tags]`, written to `tags.csv`), `--min-age` and a lock against
+  overlapping runs.
+- A catch-up export is requested after the provider has been off, or when ENV opens, if the extract is not current.
+- Runtime binding template for the `gtex62-env` suite (`examples/runtime/suites/env.toml.example`), and
+  `docs/env-widget-design.md`.
+
+---
+
 ## 0.21.2 — 2026-12-08
 
 Fixes the launcher's cleanup for suites with more than one window and adds the runtime binding template for the `gtex62-lcars-e` suite
