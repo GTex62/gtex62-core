@@ -18,15 +18,33 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
-## Unreleased
+## 0.22.2 — 2026-12-10
 
-Fixes the `weather` domain after a change of `[request] units`: a cached response fetched in the old units was labelled
-with the new ones until it expired (longer if the next fetch failed), so 52 F could be read, and logged, as 52 C. The raw
-cache files now record the units they were requested in, a mismatch forces a refetch, and `forecast_daily.json` gains a
-`units` field.
+Two more fixes for Celsius setups, in the `weather` and `solar` domains. Nothing visible changes for `imperial`.
 
-Fixes the `solar` domain with a `metric` or `standard` weather profile: the temperature was taken as Fahrenheit, so the
-infrared estimate was wrong, as were `meta.temp_f` and `meta.temp_c`. Nothing changes for `imperial`.
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. The first weather run after updating fetches again, whatever the age of the cache.
+
+### Fixed
+
+- `weather`: after a change of `[request] units`, a cached response fetched in the old units was labelled with the new ones
+  until it expired (longer if the next fetch failed), so 52 F could be read, and logged, as 52 C. The raw cache files now
+  record the units they were requested in, a mismatch forces a refetch, and today's high and low no longer take a current
+  temperature in other units.
+- `solar`: with a `metric` or `standard` weather profile the temperature was taken as Fahrenheit, so the infrared estimate
+  was wrong, as were `meta.temp_f` and `meta.temp_c`.
+
+### Added
+
+- `weather`: `forecast_daily.json` records its `units`.
+
+---
 
 ## 0.22.1 — 2026-12-10
 
