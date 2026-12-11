@@ -45,7 +45,7 @@ Frame 1080 by 688 at scale 1.00.
 HVAC) and a time bar. Row boundary lines run under the METRIC and VALUE cells and end at the DATA column's bars (the build
 prompt had short ticks inside the plot area; dropped).
 
-**WATCH LOG** (right, top): `TIME | METRIC | EVENT | VALUE`, 7 rows, then the key.
+**WATCH LOG** (right, top): `TIME | METRIC | EVENT | VALUE`, 8 rows, then the key.
 
 **REMARKS** (right, bottom): short lines.
 
@@ -106,8 +106,9 @@ and would stripe the bar. `FAN` still shows as text, and the setting is a remark
 
 Annotations that do not repeat the header lines, in this order: hours under the humidity line, a bad AirNow forecast, NWS
 products the advisor's reason does not already name, rain soon, the highest sustained reading of the last 7 days once it has
-left the 24-hour window, wind, and the thermostat's circulation mode. A line too long for the box wraps at ` // ` first. Lines
-that do not fit are not drawn, so the least important come last.
+left the 24-hour window, wind, and the thermostat's circulation mode. A line too long for the box wraps at ` // ` first. The box
+holds 6 lines. When the remarks need more, it steps to the next remark every 5 seconds
+(`theme.remarks.scroll_interval_sec`) and wraps around, as Doctor's DCM panel does; nothing moves while they fit.
 
 ## Opening ENV
 
