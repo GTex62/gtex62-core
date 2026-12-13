@@ -18,6 +18,27 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## 0.23.1 — 2026-12-13
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. The footer reads the version from your own `~/.config/gtex62-core/core.toml`: change its `version`
+line to `"0.23.1"` to show the new one.
+
+### Changed
+
+- `airgradient`: an outdoor hole in the engine's own record that Home Assistant weather or the air provider's history covers
+  completely is now a `filled` event in `history.json`, not a `gap`. The plotted line had no hole, so a `GAP` row in the Watch
+  Log was confusing. A hole that is only partly covered stays a `gap`. `filled` scores 1.0, below a `gap`. Suites that print the
+  event kind in capitals show `FILLED` without a change; `gtex62-env` 0.2.1 adds the word and keeps it off the traces.
+
+---
+
 ## 0.23.0 — 2026-12-13
 
 Engine support for the expanded mode of the `gtex62-env` suite: a CLEAN AIR meter that says which side, indoors or

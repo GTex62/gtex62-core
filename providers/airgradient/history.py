@@ -435,8 +435,14 @@ def build(now, engine, ha, weather, air_pm, tags, triggers, context=None, cfg=No
     indoor_present = set(indoor["co2_ppm"])
     outdoor_present = {int(r["epoch"] // 60) for r in engine
                        if r.get("out_temp_f") is not None or r.get("out_pm25_ugm3") is not None}
+    # the minutes the plotted outdoor line has a value, measured or filled: a hole in the engine's record that these cover
+    # is a FILLED row, not a GAP
+    covered = set()
+    for i in range(N_BINS):
+        if any(outdoor[m]["v"][i] is not None for m in OUTDOOR):
+            covered.update(range(int((t0 + i * BIN_S) // 60), int((t0 + (i + 1) * BIN_S) // 60)))
     found = eventlib.detect({m: indoor[m] for m in INDOOR}, indoor_present, outdoor_present, strip_series["win"],
-                            {"hum": strip_series["hum"], "htr": strip_series["htr"]}, tags, t0, now, event_cfg)
+                            {"hum": strip_series["hum"], "htr": strip_series["htr"]}, tags, t0, now, event_cfg, covered)
 
     return {
         "v": 1, "now": int(now), "t0": t0, "bin_s": BIN_S, "n": N_BINS,

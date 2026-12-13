@@ -128,7 +128,8 @@ averaging. Hence `PM` on the values, and no `AQI` anywhere in the meter. Worded 
   CO2, VOC and PM2.5, from `history.json` `triggers`.
 - A hole is drawn as a hole. After the newest sample the missing tail is hatched.
 - Outdoor stretches filled from Home Assistant weather or the air provider's history are drawn like measured ones. The
-  outdoor `GAP` row in the Watch Log says the engine's own record has a hole there.
+  outdoor `FILLED` row in the Watch Log says the engine's own record has a hole there that another source covers; a `GAP`
+  row means the plotted line has a hole too. Neither row puts a tick on a trace.
 - A short vertical mark crosses a trace at each of its events, including events the log has no room to list.
 
 ## Strips
@@ -153,7 +154,7 @@ and would stripe the bar. `FAN` still shows as text, and the setting is a remark
   higher-ranked rows age out of the window. None at all: `NO SIGNIFICANT CHANGES`.
 - `theme.watch.skip` drops the window, humidifier and heater rows: their strips already show them (the build prompt listed
   them). Removing an entry brings the rows back.
-- Words: `SPIKE`, `STEP UP`, `STEP DN`, `FLAT`, `GAP`, `TAGGED` (an activity helper such as vacuuming was switched on).
+- Words: `SPIKE`, `STEP UP`, `STEP DN`, `FLAT`, `GAP`, `FILLED`, `TAGGED` (an activity helper such as vacuuming was switched on).
 - Facts only. No row names a cause.
 
 ## Remarks

@@ -101,6 +101,20 @@ check("a 20 minute hole is not a GAP", detect(outdoor_present={m for m in presen
 g = at(detect(outdoor_present=set(range(M_NOW - 100, M_NOW + 1))), "outdoor", "gap")
 check("a hole that started before the window is clipped to it", len(g) == 1 and abs(g[0]["t"] - T0) < 60, str(g))
 
+hole = set(range(M_NOW - 800, M_NOW - 380))
+whole_day = set(range(M_NOW - 1500, M_NOW + 1))
+f = detect(outdoor_present=whole_day - hole, outdoor_covered=whole_day)
+check("a hole another source covers is FILLED, with its length",
+      not at(f, "outdoor", "gap") and len(at(f, "outdoor", "filled")) == 1 and 415 <= at(f, "outdoor", "filled")[0]["minutes"] <= 420, str(f))
+check("FILLED ranks below a GAP", at(f, "outdoor", "filled")[0]["score"] < ev.SCORE_GAP)
+f = detect(outdoor_present=whole_day - hole, outdoor_covered=whole_day - set(range(M_NOW - 500, M_NOW - 490)))
+g = at(f, "outdoor", "gap")
+check("one minute the fill misses keeps the whole hole a GAP", len(g) == 1 and not at(f, "outdoor", "filled")
+      and 415 <= g[0]["minutes"] <= 420, str(f))
+check("without outdoor_covered a hole is a GAP, as before", len(at(detect(outdoor_present=whole_day - hole), "outdoor", "gap")) == 1)
+check("indoor holes are never FILLED", not at(detect(indoor_present=whole_day - hole, outdoor_covered=whole_day), "indoor", "filled")
+      and len(at(detect(indoor_present=whole_day - hole, outdoor_covered=whole_day), "indoor", "gap")) == 1)
+
 win = series(lambda a: 0 if a > 600 else 1 if a > 120 else 0)
 win[M_NOW - 400] = 0                                             # a one-minute mis-tap
 f = detect(windows=win)
@@ -210,7 +224,14 @@ check("circulation setting is a remark; another setting or old HA data is not",
 stale = hi.build(NOW, engine, ha, weather, air, [], TRIG)
 check("old HA data gives no state", stale["ha_stale"] and all(v["state"] is None for v in stale["strips"].values()))
 check("no HA data at all", hi.build(NOW, engine, [], [], [], [], TRIG)["ha_as_of"] is None)
-check("outdoor GAP row although the line was filled", [e for e in d["events"] if e["metric"] == "outdoor" and e["kind"] == "gap"] != [])
+out_rows = [e for e in d["events"] if e["metric"] == "outdoor" and e["kind"] in ("gap", "filled")]
+check("a hole the fill covers completely is a FILLED row, not a GAP", out_rows != [] and all(e["kind"] == "filled" for e in out_rows),
+      str(out_rows))
+check("its length is the hole in the engine's record", all(e["minutes"] >= 30 for e in out_rows), str(out_rows))
+thin = hi.build(NOW, engine, ha, [(NOW - 600 * 60, 45.0, 36.0)], [], [], TRIG, cfg={"ha_stale_min": 45})
+thin_rows = [e for e in thin["events"] if e["metric"] == "outdoor" and e["kind"] in ("gap", "filled")]
+check("a fill that covers only part of the hole leaves a GAP row, the long hole too",
+      thin_rows and all(e["kind"] == "gap" for e in thin_rows) and any(e["minutes"] >= 400 for e in thin_rows), str(thin_rows))
 check("no indoor GAP when HA covered it", not [e for e in d["events"] if e["metric"] == "indoor" and e["t"] > NOW - 1000 * 60])
 kinds = {r["kind"] for r in d["remarks"]}
 check("low humidity remark with its hours", any(r["kind"] == "rh_low" and r["hours"] >= 23 for r in d["remarks"]), str(d["remarks"]))

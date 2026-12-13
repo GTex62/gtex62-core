@@ -9,6 +9,8 @@
 #   step_dn
 #   flat      inside the noise floor for `flat_hours` or longer (CO2 and VOC only)
 #   gap       no readings for `gap_min` minutes or more
+#   filled    the same hole in the engine's own readings, but another source (Home Assistant weather, the air provider's
+#             history) covers every minute of it, so the plotted line has no hole (outdoor only)
 #   opened, closed   the window helper
 #   on, off          a metered plug's on-session (short off spells inside a session are ignored)
 #   tagged           a tag helper was switched on
@@ -44,6 +46,7 @@ FLAT_METRICS = ("co2_ppm", "voc_index")
 # Scores of the rows that are not a measured change.
 SCORE_WINDOW = 2.0
 SCORE_GAP = 2.0
+SCORE_FILLED = 1.0
 SCORE_PLUG = 1.0
 SCORE_FLAT = 0.5
 
@@ -176,9 +179,10 @@ def metric_events(metric, series, t_from, now, cfg):
     return [e for e in kept if t_from <= e["t"] <= now]
 
 
-def gap_events(label, present, t_from, now, cfg):
+def gap_events(label, present, t_from, now, cfg, covered=None):
     """Holes of `gap_min` minutes or more in the set of minutes that have a reading. A hole that began before the window is
-    clipped to it."""
+    clipped to it. With `covered` (minutes another source fills), a hole it covers completely is a `filled` row, not a
+    `gap`: the record has a hole but the plotted line does not."""
     out = []
     first, last = int(t_from // 60), int(now // 60)
     start = None
@@ -187,7 +191,9 @@ def gap_events(label, present, t_from, now, cfg):
             start = m if start is None else start
         elif start is not None:
             if m - start >= cfg["gap_min"]:
-                out.append({"t": start * 60, "metric": label, "kind": "gap", "minutes": m - start, "score": SCORE_GAP})
+                filled = covered is not None and all(k in covered for k in range(start, m))
+                out.append({"t": start * 60, "metric": label, "kind": "filled" if filled else "gap", "minutes": m - start,
+                            "score": SCORE_FILLED if filled else SCORE_GAP})
             start = None
     return out
 
@@ -283,15 +289,16 @@ def rank(found, limit=40):
     return ordered
 
 
-def detect(indoor, indoor_present, outdoor_present, windows, plugs, tags, t_from, now, cfg=None):
+def detect(indoor, indoor_present, outdoor_present, windows, plugs, tags, t_from, now, cfg=None, outdoor_covered=None):
     """indoor: {metric: {minute: value}}; *_present: sets of minutes with a reading; windows: {minute: 1|0};
-    plugs: {label: {minute: 1|0}}; tags: [(epoch, label, 1|0)]. Returns the ranked candidate list."""
+    plugs: {label: {minute: 1|0}}; tags: [(epoch, label, 1|0)]; outdoor_covered: minutes the outdoor line has a value
+    (measured or filled). Returns the ranked candidate list."""
     c = {**DEFAULTS, **(cfg or {})}
     found = []
     for metric in METRICS:
         found += metric_events(metric, indoor.get(metric) or {}, t_from, now, c)
     found += gap_events("indoor", indoor_present, t_from, now, c)
-    found += gap_events("outdoor", outdoor_present, t_from, now, c)
+    found += gap_events("outdoor", outdoor_present, t_from, now, c, outdoor_covered)
     found += window_events(windows or {}, t_from, now, c)
     for label, series in (plugs or {}).items():
         found += plug_events(label, series, t_from, now, c)

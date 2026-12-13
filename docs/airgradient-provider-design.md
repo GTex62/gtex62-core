@@ -425,6 +425,7 @@ replaces a value it has.
 | `step_up`, `step_dn` | The level moved by the step minimum and held 30 minutes or more; dated where the change began |
 | `flat` | CO2 or VOC inside the noise floor for `flat_hours` |
 | `gap` | No readings for `gap_min` minutes, indoor or outdoor |
+| `filled` | The same hole in the engine's own outdoor readings, when the plotted outdoor line has a value in every minute of it (Home Assistant weather or the air provider's history filled it). If any minute is not covered, the whole hole stays a `gap`. Scores 1.0, below a `gap` (2.0) |
 | `opened`, `closed` | The window helper; a state seen for less than `window_debounce_min` is a mis-tap, in the strip as well |
 | `on`, `off` | A plug's on-session; short off spells inside it are merged |
 | `tagged` | An activity helper switched on; a state held under `helper_min_sec` (30 s) is a mis-tap and neither makes a row nor splits a session |
