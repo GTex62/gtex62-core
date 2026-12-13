@@ -1044,6 +1044,67 @@ check("the 1H trend is filled from it within minutes, marked as Home Assistant's
 sc.done()
 shutil.rmtree(extract_dir, ignore_errors=True)
 
+# ---------------------------------------------------------------------------
+# CLEAN AIR meter: status.json "clean_air"
+# ---------------------------------------------------------------------------
+set_payload(pm02Compensated=1.0, pm10=2.0)
+sc = Scenario(air=dict(pm25=4.3, pm10=3.0))
+sc.run()
+ca_ = sc.status()["clean_air"]
+check("clean_air: the block has every key", set(ca_) == {"state", "indoor", "outdoor", "delta", "position", "saturated",
+                                                         "full_scale", "deadband"}, str(ca_))
+check("clean_air: PM sub-indices of both sides, the difference and the marker position",
+      (ca_["state"], ca_["indoor"], ca_["outdoor"], ca_["delta"], ca_["position"]) == ("ok", 6, 24, -18, -0.36), str(ca_))
+check("clean_air: the indoor readings are kept in the engine-private state, not in status.json",
+      len(json.loads((sc.state_dir / "advisor_state.json").read_text())["clean_air"]["samples"]) == 1
+      and "samples" not in ca_)
+set_payload(pm02Compensated=90.0, pm10=100.0)
+sc.run(advance=30)
+ca_ = sc.status()["clean_air"]
+check("clean_air: a spike is averaged with the earlier reading, not shown at full height",
+      ca_["state"] == "ok" and 6 < ca_["indoor"] < 160, str(ca_))
+sc.run(advance=11 * 60)
+ca_ = sc.status()["clean_air"]
+check("clean_air: eleven minutes later the spike has left the average", ca_["indoor"] > 160 and ca_["position"] == 1.0,
+      str(ca_))
+sc.run(advance=3 * 3600)
+ca_ = sc.status()["clean_air"]
+check("clean_air: the air data three hours old (past [advisor.outdoor] air_max_age_sec) is stale, values kept",
+      ca_["state"] == "stale" and ca_["position"] == 0.0 and ca_["outdoor"] == 24, str(ca_))
+sc.done()
+
+set_payload()
+sc = Scenario()
+sc.run()
+ca_ = sc.status()["clean_air"]
+check("clean_air: no outdoor air cache is missing, never a guess",
+      ca_["state"] == "missing" and ca_["indoor"] is None and ca_["position"] == 0.0, str(ca_))
+sc.done()
+
+set_payload()
+sc = Scenario(air=dict(pm25=4.3, pm10=3.0), toml_extra="[clean_air]\nfull_scale = 100\ndeadband = 1\n")
+sc.run()
+ca_ = sc.status()["clean_air"]
+check("clean_air: the scale and the deadband come from the profile", ca_["full_scale"] == 100 and ca_["deadband"] == 1, str(ca_))
+sc.done()
+
+set_payload()
+sc = Scenario(air=dict(pm25=4.3, pm10=3.0), toml_extra="[clean_air]\nenabled = false\n")
+sc.run()
+check("clean_air: disabled in the profile, the block is null and no samples are kept",
+      sc.status()["clean_air"] is None
+      and "clean_air" not in json.loads((sc.state_dir / "advisor_state.json").read_text()))
+sc.done()
+
+set_payload()
+sc = Scenario(air=dict(pm25=4.3, pm10=3.0))
+sc.run()
+STATE["mode"] = "500"
+sc.run(advance=60)
+ca_ = sc.status()["clean_air"]
+check("clean_air: while the device is unreachable the carried block says stale", ca_["state"] == "stale", str(ca_))
+sc.done()
+
 server.shutdown()
 print()
 if FAILURES:

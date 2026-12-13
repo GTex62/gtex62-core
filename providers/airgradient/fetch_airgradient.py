@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ventilation_advisor as va  # noqa: E402
 import trend as trendlib  # noqa: E402
 import notices as noticelib  # noqa: E402
+import clean_air as cleanlib  # noqa: E402
 import ha_extract as haextract  # noqa: E402
 
 HOME = Path(os.path.expanduser("~"))
@@ -617,6 +618,7 @@ def envelope(state: str, label: str, note: str, now: float, **kw) -> dict:
         "pm": {"pm03_per_dl": None, "pm1_ugm3": None, "pm25_ugm3": None, "pm10_ugm3": None},
         "temp_f": None, "humidity_pct": None, "dew_point_f": None, "wifi_rssi": None,
         "ventilation": None, "trend": None, "trend_from_ha": False, "extremes": None, "extremes_span_h": 0, "notices": [],
+        "clean_air": None,
     }
     doc.update(kw)
     return doc
@@ -891,6 +893,8 @@ def main():
         doc = dict(prev) if prev else envelope("degraded", label, "", now)
         doc.update(state="degraded", label=label, temp_unit=temp_unit, attempted_at=iso(now), note=f"device unreachable: {exc}")
         doc["device"] = dict(doc.get("device") or {}, host=host)
+        if isinstance(doc.get("clean_air"), dict):
+            doc["clean_air"] = dict(doc["clean_air"], state="stale")      # the indoor side is no longer being read
         if advisor_on and state.get("advisor"):
             flags = (doc.get("ventilation") or {}).get("outdoor") or {}
             doc["ventilation"] = vent_block(adv, now, flags, shadow)
@@ -941,6 +945,17 @@ def main():
         state["log"] = lg
         state["advisor"] = adv.to_state()
     state["carry"] = carry
+    # CLEAN AIR meter: the indoor PM readings of the last few minutes against the outdoor ones. Stale with the advisor's rule
+    # for the air data (the air cache's generated_at against [advisor.outdoor] air_max_age_sec).
+    clean_cfg = cleanlib.config(profile.get("clean_air"))
+    clean_block = None
+    if clean_cfg["enabled"]:
+        samples = cleanlib.push((state.get("clean_air") or {}).get("samples"), now, reading["pm"]["pm25_ugm3"],
+                                reading["pm"]["pm10_ugm3"], clean_cfg["window_min"])
+        state["clean_air"] = {"samples": samples}
+        clean_block = cleanlib.compute(samples, out.get("pm25"), out.get("pm10"), flags["air_fresh"], clean_cfg)
+    else:
+        state.pop("clean_air", None)
     if len(((state.get("trend") or {}).get("bins") or {}).get("co2_ppm", {})) < 6:      # under an hour of history: seed it from the input logs
         state["trend"] = trendlib.backfill(state.get("trend"), trend_backfill_rows(now), now)
     tr_state = state.get("trend") or {}
@@ -1001,7 +1016,8 @@ def main():
                    device={"host": host, "serialno": payload.get("serialno"), "model": payload.get("model"),
                            "firmware": payload.get("firmware")},
                    ventilation=vent, trend=trend_now, trend_from_ha=trend_from_ha,
-                   extremes=extremes_now, extremes_span_h=extremes_span_h, notices=notices, temp_unit=temp_unit, **reading)
+                   extremes=extremes_now, extremes_span_h=extremes_span_h, notices=notices, temp_unit=temp_unit,
+                   clean_air=clean_block, **reading)
     write_status(doc)
     write_history(profile, now, history_context(now, out.get("rain_min")), (vent or {}).get("reason") or "")
     return 0

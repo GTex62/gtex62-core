@@ -45,9 +45,13 @@ DEFAULTS = dict(
 
 INDOOR = ("co2_ppm", "voc_index", "nox_index", "pm25_ugm3", "temp_f", "dew_point_f")
 INDOOR_EXTRA = ("humidity_pct",)
+# The other particle channels, for a display's AIR table and for anyone who wants their series and 24-hour range. They are
+# binned and ranged like the rest but are not run through the event detection, so the Watch Log does not change.
+INDOOR_PM = ("pm10_ugm3", "pm1_ugm3", "pm03_per_dl")
 OUTDOOR = ("pm25_ugm3", "temp_f", "dew_point_f")
-USE_MAX = {"pm25_ugm3"}
-DECIMALS = {"co2_ppm": 0, "voc_index": 0, "nox_index": 1, "pm25_ugm3": 2, "temp_f": 1, "dew_point_f": 1}
+USE_MAX = {"pm25_ugm3"} | set(INDOOR_PM)          # a particle spike must survive the binning
+DECIMALS = {"co2_ppm": 0, "voc_index": 0, "nox_index": 1, "pm25_ugm3": 2, "temp_f": 1, "dew_point_f": 1,
+            "pm10_ugm3": 2, "pm1_ugm3": 2, "pm03_per_dl": 0}
 
 
 def _num(v):
@@ -113,7 +117,7 @@ def load_engine(log_dir: Path, now: float):
                     if t is None or not now - LOOKBACK_S <= t <= now:
                         continue
                     row = {"epoch": t}
-                    for m in INDOOR + INDOOR_EXTRA:
+                    for m in INDOOR + INDOOR_EXTRA + INDOOR_PM:
                         row[m] = _num(r.get(m))
                     # the first row after a pause still carries the old outdoor values, marked not fresh: leave them out
                     if r.get("wx_fresh") == "1":
@@ -136,7 +140,7 @@ def load_ha(export_dir: Path, now: float):
         if t is None or not now - LOOKBACK_S <= t <= now:
             continue
         row = {"epoch": t}
-        for k in INDOOR + INDOOR_EXTRA + ("heater_w", "humidifier_w", "windows_open", "ac_cooling", "ac_heating",
+        for k in INDOOR + INDOOR_EXTRA + INDOOR_PM + ("heater_w", "humidifier_w", "windows_open", "ac_cooling", "ac_heating",
                                           "ac_fan_running"):
             row[k] = _num(r.get(k))
         rows.append(row)
@@ -392,7 +396,7 @@ def build(now, engine, ha, weather, air_pm, tags, triggers, context=None, cfg=No
     context = context or {}
     t0 = (int(now // BIN_S) - (N_BINS - 1)) * BIN_S
 
-    indoor = {m: {} for m in INDOOR + INDOOR_EXTRA}
+    indoor = {m: {} for m in INDOOR + INDOOR_EXTRA + INDOOR_PM}
     for rows in (ha, engine):                         # the engine's own readings overwrite Home Assistant's
         for r in rows:
             minute = int(r["epoch"] // 60)
@@ -400,9 +404,9 @@ def build(now, engine, ha, weather, air_pm, tags, triggers, context=None, cfg=No
                 if r.get(m) is not None:
                     indoor[m][minute] = r[m]
 
-    ind_bins = {m: _binned(indoor[m], t0, m) for m in INDOOR}
+    ind_bins = {m: _binned(indoor[m], t0, m) for m in INDOOR + INDOOR_PM}
     range24 = {}
-    for m in INDOOR:
+    for m in INDOOR + INDOOR_PM:
         vals = [v for minute, v in indoor[m].items() if minute * 60 >= t0]
         range24[m] = [_rounded(min(vals), m), _rounded(max(vals), m)] if vals else None
 

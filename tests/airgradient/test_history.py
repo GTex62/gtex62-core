@@ -158,6 +158,37 @@ check("outdoor from the engine is not flagged as filled", t["v"][bin_of(50)] == 
 check("outdoor hole is filled from HA weather", t["v"][bin_of(600)] == 45.0 and t["fill"][bin_of(600)] == "1")
 p = d["outdoor"]["pm25_ugm3"]
 check("outdoor PM hole is filled from the air history", p["v"][bin_of(600)] == 9.0 and p["fill"][bin_of(600)] == "1")
+pm_eng = rows(minutes=range(1400, -1, -1), co2_ppm=500.0, voc_index=100.0, nox_index=2.0, pm25_ugm3=3.0, temp_f=70.0,
+              dew_point_f=50.0, humidity_pct=35.0,
+              pm10_ugm3=lambda a: 40.0 if a == 50 else 5.0, pm1_ugm3=lambda a: 2.0 if a != 50 else 20.0,
+              pm03_per_dl=lambda a: 3000 if a == 50 else 700)
+pm_ha = rows(minutes=range(1500, 1400, -1), co2_ppm=600.0, voc_index=110.0, nox_index=2.0, pm25_ugm3=4.0, temp_f=71.0,
+             dew_point_f=51.0, humidity_pct=35.0, pm10_ugm3=6.0, pm1_ugm3=3.0, pm03_per_dl=800)
+dp = hi.build(NOW, pm_eng, pm_ha, [], [], [], TRIG)
+check("PM 10, PM 1 and PM 0.3 are binned like the other channels", all(len(dp["indoor"][m]) == 288 for m in hi.INDOOR_PM),
+      str({m: len(dp["indoor"][m]) for m in hi.INDOOR_PM}))
+check("the new particle channels keep the bin maximum", dp["indoor"]["pm10_ugm3"][bin_of(50)] == 40.0
+      and dp["indoor"]["pm1_ugm3"][bin_of(50)] == 20.0 and dp["indoor"]["pm03_per_dl"][bin_of(50)] == 3000
+      and dp["indoor"]["pm10_ugm3"][bin_of(300)] == 5.0)
+check("their 24 h low and high", dp["range24"]["pm10_ugm3"] == [5.0, 40.0] and dp["range24"]["pm03_per_dl"] == [700, 3000]
+      and dp["range24"]["pm1_ugm3"] == [2.0, 20.0], str({m: dp["range24"][m] for m in hi.INDOOR_PM}))
+check("PM 0.3 is a whole count", isinstance(dp["indoor"]["pm03_per_dl"][bin_of(50)], int))
+check("Home Assistant's rows fill them where the engine was off", dp["indoor"]["pm10_ugm3"][bin_of(1420)] == 6.0
+      and dp["indoor"]["pm03_per_dl"][bin_of(1420)] == 800)
+check("no events come from them: the Watch Log is unchanged", not [e for e in dp["events"] if e["metric"] in hi.INDOOR_PM],
+      str([e for e in dp["events"] if e["metric"] in hi.INDOOR_PM]))
+check("the document keeps its version and the existing channels", dp["v"] == 1 and all(m in dp["indoor"] for m in hi.INDOOR))
+log_dir = Path(tempfile.mkdtemp(prefix="histpm_"))
+try:
+    with open(log_dir / f"inputs-{datetime.fromtimestamp(NOW).strftime('%Y%m%d')}.csv", "w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["epoch", "co2_ppm", "pm25_ugm3", "pm10_ugm3", "pm1_ugm3", "pm03_per_dl"])
+        w.writerow([int(NOW) - 120, 500, 3.0, 12.5, 4.5, 910])
+    got = hi.load_engine(log_dir, NOW)
+    check("the engine's input log rows carry the new channels", len(got) == 1 and got[0]["pm10_ugm3"] == 12.5
+          and got[0]["pm1_ugm3"] == 4.5 and got[0]["pm03_per_dl"] == 910.0, str(got))
+finally:
+    shutil.rmtree(log_dir, ignore_errors=True)
 no_fill = hi.build(NOW, engine, ha, [], [], [], TRIG)
 check("without a fill source the hole stays a hole", no_fill["outdoor"]["temp_f"]["v"][bin_of(600)] is None)
 s = d["strips"]

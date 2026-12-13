@@ -117,6 +117,17 @@ wx_max_age_sec = 1800
 # gap_min = 30
 # helper_min_sec = 30   # a tag helper switched back within this many seconds was a mis-tap
 
+# The CLEAN AIR meter (the ENV suite's expanded mode): which side is cleaner right now, published as `clean_air` in
+# status.json. It compares a PM-only AQI index of the indoor readings (averaged over window_min minutes) with the outdoor
+# ones from the air cache: PM2.5 and PM10 each become an index and the larger one counts. The marker shows indoor minus
+# outdoor over full_scale index points, and a difference under deadband points reads as equal. The outdoor side is stale
+# after [advisor.outdoor] air_max_age_sec. On by default; the values shown are the defaults.
+# [clean_air]
+# enabled = true
+# full_scale = 50       # index points that move the marker to the end (a whole "Good" band)
+# deadband = 5          # smaller differences read as equal
+# window_min = 10       # minutes of indoor readings averaged
+
 # Trend columns (1H and 24H change on the display). The provider keeps its own history; when it has just started it has
 # none for the first hour, so the 1H column is blank. With the export above running, it can fill that gap from Home
 # Assistant's history (which keeps recording while this machine is off). Off by default; needs [ha_export] working.
