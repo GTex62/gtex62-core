@@ -19,7 +19,10 @@ the words, the scales and the layout. The engine has no live Home Assistant acce
 | --- | --- |
 | `shared/airgradient/<profile>/status.json` | current readings, the advisor's result, notices |
 | `shared/airgradient/<profile>/history.json` | series, strips, events, remarks |
-| `shared/air/<profile>/{status,current}.json` | the `DATA` line only, same rules as OSA |
+| `shared/air/<profile>/{status,current}.json` | the `DATA` line, same rules as OSA; in expanded mode also the AIR box's outdoor values and AQI bars |
+| `shared/air/<profile>/extras.json` | expanded mode: the outdoor 1H, 24H, HI and LO columns |
+| `shared/solar/<profile>/current.json` | expanded mode: the SOLAR bars |
+| `<shared-assets>/data/pollen/pollen_mem_v2.csv` | expanded mode: the pollen table, read the way OSA reads it |
 
 ## Look
 
@@ -31,23 +34,74 @@ the words, the scales and the layout. The engine has no live Home Assistant acce
 
 ## Layout
 
-Frame 1080 by 688 at scale 1.00.
+Two modes, set with `layout.mode` in the suite's `theme/layout.lua` and applied on restart.
+
+| Mode | Frame at scale 1.00 | Boxes |
+| --- | --- | --- |
+| `standard` (default) | 1080 by 688 | ATMOS, WATCH LOG, REMARKS |
+| `expanded` | 1584 by 688 | AIR on the left, then the same three boxes shifted right by the AIR width plus a 16 px gap (504); the CLEAN AIR meter in the header |
+
+Standard is the widget as it has always been, and needs no solar cache or pollen file; the rest of this section and everything
+from *Values* on describes it, and holds in expanded mode too. The two sections between (AIR and CLEAN AIR) are expanded mode only,
+which needs core 0.23.0 for the meter. The header, ATMOS, WATCH LOG and REMARKS keep their sizes in both modes. The Conky window's `alignment`, `gap_x` and `gap_y` also live in `layout.lua`, one entry per mode
+(`layout.placement`), so switching the mode needs no other edit. The shipped entries are centered for both; the wider expanded
+widget can reach a neighbour on some monitors, which is for the user to set.
 
 **Header.** Title `ENV`, date and time at the top right (`2026.12.09 // 17:03`), then:
 
-1. `DATA //` — `NOMINAL`, or in this order of precedence: trouble with the outdoor air cache, trouble with the sensor
-   (`AG STALE` after 3 minutes without a reading), the advisor's alert text, a spike or outdoor notice.
+1. `DATA //` — `NOMINAL`, or in this order of precedence: the outdoor air cache in error or missing, (expanded mode only) the
+   pollen file missing, the air cache stale, trouble with the sensor (`AG STALE` after 3 minutes without a reading), the
+   advisor's alert text, a spike or outdoor notice.
 2. `SRC // AG <LABEL> | HA hh:mm` — the profile's room label and the time of the newest Home Assistant row (its date too
    when it is 20 hours old or more).
 3. `ADVISOR // <reason> // SINCE hh:mm`.
 
-**ATMOS** (left): `METRIC | DATA | VALUE`, six sparkline rows (CO2, VOC, NOX, PM2.5, TEMP, DEW), four strips (WIN, HUM, HTR,
+**ATMOS**: `METRIC | DATA | VALUE`, six sparkline rows (CO2, VOC, NOX, PM2.5, TEMP, DEW), four strips (WIN, HUM, HTR,
 HVAC) and a time bar. Row boundary lines run under the METRIC and VALUE cells and end at the DATA column's bars (the build
 prompt had short ticks inside the plot area; dropped).
 
-**WATCH LOG** (right, top): `TIME | METRIC | EVENT | VALUE`, 8 rows, then the key.
+**WATCH LOG** (right, top; the right column in both modes): `TIME | METRIC | EVENT | VALUE`, 8 rows, then the key.
 
 **REMARKS** (right, bottom): short lines.
+
+## AIR (expanded mode)
+
+The box is 488 by 480, left of ATMOS, drawn in OSA's ATMOS-meter look (the same widths, header cells, bars and numbers). Nothing in it
+is judged by the widget.
+
+- **Bars** (68 px, left): AQI beside the first two tables (`ANW`, AirNow's AQI, full at 300; `OWM`, OpenWeather's category 1 to 5), SOLAR
+  beside the last two (`UV`, `RAD`, the solar cache's normalized values; the numbers are the UV index to one decimal and the radiation).
+- **Tables**: `METRIC | SRC | (V) | 1H | 24H | HI | LO`, `SRC` being `OUT` or `IN`. Particulates (PM 2.5 and PM 10 as an `OUT`/`IN`
+  pair each, PM 1, PM 0.3), indoor (CO2, VOC, NOX), outdoor gases (OZONE, NO2, SO2, CO, NH3), then pollen (TREE, GRASS, WEED, MOLD with bars).
+- **Numbers**: signed whole percent for 1H and 24H, the highest and lowest reading of the last 7 days for HI and LO (OSA's rules;
+  the range under an ATMOS VALUE is 24 hours). Indoor numbers come from `status.json` (`trend`, `extremes`), outdoor ones from the air
+  provider's `current.json` (`selected`) and `extras.json` (`trend`; blank when it is older than 90 minutes). `---` is a number that is not
+  there: the sensor reading is older than 3 minutes, or the outdoor cache older than 2 hours.
+- **All rows are kept** where ATMOS shows the same reading (indoor CO2, VOC, NOX and PM 2.5), decided 2026-12-12: the table is where
+  to read a number accurately, ATMOS is where to see its trend, and its VALUE column is a quick reference. They must agree, so the
+  widget takes one snapshot of the sensor state and the history per drawn frame (`begin_frame()` in `lua/suite/env.lua`) and both boxes
+  read from it. They differ only in rounding (the table shows two decimals for PM 2.5, ATMOS a whole number).
+- **Pollen** is not a reading: it is today's value on a seasonal curve, read from the shared-assets CSV by day of year, exactly as
+  OSA does (`pollen_mem_v2.csv`, `v1` as the fallback; a file without today's row reads as zeros). The header says `POLLEN // SEASONAL`.
+  The first design had the engine publish it; the widget reads the file instead because the other suites do, because the engine
+  has nothing to add to a lookup, and because pollen should not vanish while the sensor is down. If the file is missing the rows read
+  `---` and the `DATA` line says `PARTIAL - POLLEN CSV MISSING`, in the same place as in OSA (after the air cache checks, before `STALE`),
+  in expanded mode only. A live pollen source would be a new core provider domain.
+
+## CLEAN AIR meter (expanded mode)
+
+A horizontal line in the header, centered over the ATMOS box, answering one question: which side is cleaner right now? The title is
+`CLEAN AIR`, the ends are `INSIDE` (left) and `OUTSIDE` (right), a tick marks the center, and a square marker moves toward the cleaner
+side. Above each end is that side's PM index (`PM 17`, `PM 38`), which also covers the cases a single number would not: both sides
+clean, or one saturated, show as the two values.
+
+The widget draws `clean_air` from `status.json` and decides nothing: the indices, the 10-minute indoor average, the deadband, the
+scale and the staleness belong to the engine (`providers/airgradient/clean_air.py`, rules in `airgradient-provider-design.md`). Without a
+fresh `ok` block the ends read `---` and the marker is an outline at the center. The header lines stop 16 px short of the line's left
+end, so the `ADVISOR` window is narrower than in standard mode.
+
+It is a comparison of two PM readings and will differ from the AQI bars beside it, which include gases and use the sources' own
+averaging. Hence `PM` on the values, and no `AQI` anywhere in the meter. Worded advice stays with the ventilation advisor.
 
 ## Values
 
@@ -117,6 +171,9 @@ extract and, only when that is old, asks for the export. Closing and reopening t
 within the export's `--min-age`.
 
 ## Open Items
+
+- The CLEAN AIR meter's values are PM-only and will not match the AQI bars. A note in the box may be wanted if that confuses.
+- Pollen is read by four widgets from one CSV (OSA, LCARS, Tri-HUD, ENV). A `pollen` core domain would make it one reader.
 
 - The advisor does not yet word its verdict by the window state ("close windows" only when they are open). The window state
   is in `history.json`; the advisor does not read it.

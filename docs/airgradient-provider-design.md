@@ -189,6 +189,7 @@ copy is `~/.config/gtex62-core/profiles/airgradient/indoor.toml`. Keys:
 | `[ha_extract] path`, `triggers` | absent (off) | Where the 30-hour extract written on the HA machine appears on this one; `triggers` are the switches whose changes also write it (used by `--print-ha-setup`) |
 | `[history] enabled` | `false` | Write `history.json`; see *history.json* for the other keys and `[history.events]` |
 | `[notices] enabled` | `false` | Event notices for the display's DATA line (`notices` in `status.json`); see the notices paragraph under the status.json schema. Also `pm_ratio` (3), `pm_min_rise` (10 ug/m3), `voc_rise` (150), `voc_clear` (75), `hold_ratio` (1.5), `cap_min` (60) |
+| `[clean_air]` | on; `full_scale` 50, `deadband` 5, `window_min` 10 | The CLEAN AIR meter's `clean_air` block in `status.json` (see the `clean_air` paragraph under the schema). `enabled = false` writes `null`. Numbers only |
 | `[trend] use_ha_export` | `false` | Fill the trend history from the export's `indoor_1min.csv` (needs `[ha_export]` working); see the `trend` paragraph under the status.json schema |
 | `[advisor.thresholds]` | the advisor's `DEFAULTS` | Any threshold name from `ventilation_advisor.py`, numbers only |
 | `[advisor.pollen]` | on, 80, tree + grass | Optional `csv` path; defaults to the shared-assets pollen file |
@@ -259,6 +260,16 @@ refers here.
     "voc_index": { "hi": 488, "lo": 22 }
   },
   "extremes_span_h": 168,
+  "clean_air": {
+    "state": "ok",
+    "indoor": 17,
+    "outdoor": 38,
+    "delta": -21,
+    "position": -0.42,
+    "saturated": false,
+    "full_scale": 50,
+    "deadband": 5
+  },
   "temp_unit": "F",
   "notices": [
     { "type": "pm_spike", "text": "PM SPIKE // 2.5: 99", "since": "2026-10-24T23:51:00Z", "expires_at": "2026-10-25T00:51:00Z" }
@@ -282,6 +293,24 @@ clock hour for 7 days in the same state file, and the window is whole hours, sta
 (the state flag `ext_logs`) from the per-minute `inputs-*.csv` logs of the last eight days, and again, with `[trend] use_ha_export = true`, from the last
 nine days of the HA export's `indoor_1min.csv` whenever that file changes; a reading folded in twice changes nothing, so the sources may overlap and
 a stretch with the machine off is covered from Home Assistant. A metric with no readings has `hi` and `lo` null.
+
+**CLEAN AIR meter.** `clean_air` (`providers/airgradient/clean_air.py`, pure, no I/O) says which side is cleaner right now, for the
+ENV suite's meter; the display only draws it. It compares a PM-only AQI index of each side, not the outdoor AQI, which includes
+gases the indoor sensor cannot measure. PM2.5 and PM10 are each turned into an index by the EPA's linear interpolation (40 CFR Part 58
+Appendix G, Table 2, as amended in 2024: PM2.5 0 to 9.0 ug/m3 is index 0 to 50 and 325.4 is 500; PM10 0 to 54 and 604; the concentration
+is truncated first, PM2.5 to 0.1 and PM10 to 1) and a side's index is the larger of the two. PM10 counts only when both sides have it, so
+both are always indexed the same way (the indoor PM10 is a raw reading, the outdoor one often a model's). `indoor` is the index of the
+mean of the last `window_min` minutes of readings (kept in the provider's state file, so one cooking spike does not swing the meter);
+`outdoor` is the air cache's `selected` PM2.5 and PM10, the numbers OSA and ENV's table show. Indoor PM2.5 is the device's compensated
+field (the humidity correction is applied); indoor PM10 is not.
+
+`delta` is indoor minus outdoor in index points, not a ratio, which runs to infinity when the indoor sensor reads 0. `position` is
+`delta` over `full_scale` points, from -1 to 1, negative when the inside is cleaner; a `delta` smaller than `deadband` points gives 0
+(the sensor resolves about 1 ug/m3, 5.6 points in the Good band, so a finer deadband would only follow its jitter); `saturated` is true
+at a full deflection, where the two indices still say how far apart the sides are. `state` is `ok`; `stale` when the outdoor data is older
+than `[advisor.outdoor] air_max_age_sec` (the sub-indices stay, `position` is 0); `missing` when a side has no PM2.5 (everything null).
+While the device is unreachable the carried block says `stale`. It is a comparison of two PM readings, not an official AQI, which uses
+24-hour averages or NowCast, and a display should not call it one.
 
 **Filling the gap from Home Assistant (opt-in).** With `[trend] use_ha_export = true` in the profile and the HA export
 working (`scripts/airgradient-ha-export.py`, see above), the provider also reads the last 30 hours of the export's
@@ -367,8 +396,8 @@ OSA's reads of `status.json` stay light. A failure is logged and leaves `status.
 | --- | --- |
 | `v`, `now`, `t0`, `bin_s`, `n` | Version 1; build time; start of the first bin; 300 s; 288 bins |
 | `temp_unit` | `F` or `C`: what to show. The series stay Fahrenheit |
-| `indoor.<metric>` | `co2_ppm`, `voc_index`, `nox_index`, `pm25_ugm3`, `temp_f`, `dew_point_f`: mean per bin, maximum for PM2.5, null for a hole |
-| `range24.<metric>` | Indoor `[low, high]` of the window, from the minutes |
+| `indoor.<metric>` | `co2_ppm`, `voc_index`, `nox_index`, `pm25_ugm3`, `temp_f`, `dew_point_f`: mean per bin, maximum for PM2.5, null for a hole. Also `pm10_ugm3`, `pm1_ugm3` and `pm03_per_dl` (bin maximum), which the event detection does not see |
+| `range24.<metric>` | Indoor `[low, high]` of the window, from the minutes, for the same metrics |
 | `outdoor.<metric>` | `v` and `fill` (a string, `1` where the bin came from a fill source) for `pm25_ugm3`, `temp_f`, `dew_point_f` |
 | `outdoor_now` | The newest outdoor value under 90 minutes old |
 | `triggers` | The advisor's `co2_ppm`, `voc_index` and `pm25_ugm3` levels |

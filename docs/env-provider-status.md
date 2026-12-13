@@ -29,8 +29,8 @@ OSA's ENV panel (module `lua/suite/env.lua`, box title "ATMOS") merges three inp
 | Pollen (tree/grass/weed/mold) | **No** | static CSV in `gtex62-shared-assets`, day-of-year lookup, no fetch/provider involved |
 
 This doc covers `air` and `solar` only. Pollen has no TTL, no cache staleness, and no
-`status.json` — `env.lua`'s `read_pollen()` reads
-`<shared-assets>/data/pollen/pollen_mem_v2.csv` directly by day-of-year and reports
+`status.json` — OSA's `env.lua` (`read_pollen()`), and the ENV suite's in its expanded mode, read
+`<shared-assets>/data/pollen/pollen_mem_v2.csv` directly by day-of-year and report
 `"POLLEN CSV MISSING"` if the file isn't found. If pollen ever needs live data, it would
 be a new core provider domain, not part of `air`/`solar`.
 

@@ -18,6 +18,38 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## 0.23.0 — 2026-12-13
+
+Engine support for the expanded mode of the `gtex62-env` suite: a CLEAN AIR meter that says which side, indoors or
+outdoors, is cleaner right now, and PM 10, PM 1 and PM 0.3 in the 24-hour history. Suites that do not read the new
+fields are not affected.
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. The `clean_air` block appears in `status.json` after the next provider run. It is on by default; to
+tune or turn it off, see `[clean_air]` in `examples/runtime/profiles/airgradient/indoor.toml.example`. The suites' footer reads the
+version from your own `~/.config/gtex62-core/core.toml`, which the bootstrap does not rewrite once it exists: change its
+`version` line to `"0.23.0"` to show the new one.
+
+### Added
+
+- `airgradient`: `clean_air` in `status.json`: the indoor PM readings of the last 10 minutes against the outdoor ones from the air
+  cache, each side as a PM-only AQI sub-index (EPA breakpoints, 40 CFR Part 58 Appendix G, Table 2, as amended in 2024), and the
+  difference as a marker position from -1 to 1 with a deadband and a full scale (`[clean_air]`: `full_scale` 50, `deadband` 5,
+  `window_min` 10, `enabled`). The outdoor side is stale by the advisor's `air_max_age_sec`. A comparison of two PM readings, not
+  an official AQI. Rules in `docs/airgradient-provider-design.md`.
+- `airgradient`: `history.json` carries `pm10_ugm3`, `pm1_ugm3` and `pm03_per_dl` as series (bin maximum) and 24-hour ranges. They
+  are not run through the event detection, so the Watch Log does not change.
+- `examples/runtime/suites/env.toml.example` names the `solar` profile and lists `solar` as optional (the SOLAR bars of the
+  suite's expanded mode). The launcher already refreshes the solar cache for every suite.
+
+---
+
 ## 0.22.2 — 2026-12-10
 
 Two more fixes for Celsius setups, in the `weather` and `solar` domains. Nothing visible changes for `imperial`.
