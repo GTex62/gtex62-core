@@ -127,6 +127,32 @@ always local to the suite's own machine:
   "no lyrics available" state; suite widget already handles this per its existing
   inactive/empty display logic.
 
+### Troubleshooting: "Lyrics not found" for a track that is in the library
+
+The lookup key is `<artist> - <title>` built from the player's `xesam:artist` and
+`xesam:title` — not from the audio file's name or the library file's name. A miss with
+the library file present almost always means the player is reporting different values.
+
+- **Check what the player reports:**
+  `playerctl metadata --format '[{{artist}}] | [{{title}}]'`. The library file must be
+  named `<those two values joined by " - ">` with a `.txt` or `.lrc` extension.
+- **Untagged audio files:** Audacious guesses artist/title from the path (for example
+  the genre folder as artist and the file name as title). That produces a plausible but
+  wrong key, and the resulting miss is cached for 12 hours (`MISS_RETRY_SEC`) per
+  artist/title pair.
+- **Retagging is not enough:** Audacious keeps the old entry in its saved playlist
+  (`~/.config/audacious/playlists/*.audpl`, which has no `artist=`/`title=` lines for an
+  entry added before tagging). Press F5 (Playlist → Refresh) in every playlist that
+  holds the track. Once the reported artist/title change, the key changes and the stale
+  miss no longer applies.
+- **Case:** the raw (natural-case) name is tried first, then the lowercase sanitized
+  name. Whether `WILDES - Circles.txt` also matches `Wildes - Circles.txt` depends on
+  the filesystem: it does on the CIFS-mounted NAS library (case-insensitive lookups),
+  and would not on a case-sensitive local filesystem.
+
+Deliberately no provider fallback that splits `Artist - Title` out of the title field:
+mis-tagged files are rare, and a heuristic here would guess wrong silently.
+
 ---
 
 ## Migration Notes (from tech-hud reference)
