@@ -140,7 +140,14 @@ fetch_metar() {
   local out="$2"
   curl -fsS "https://aviationweather.gov/api/data/metar?ids=${station}&format=raw&hours=1" -o "$out" 2>&1 \
     | sed -u "s/^/$(date -u +%Y-%m-%dT%H:%M:%SZ) METAR: /" >> "$LOG_FILE"
-  return "${PIPESTATUS[0]}"
+  local rc="${PIPESTATUS[0]}"
+  # A 2xx with no body (HTTP 204: the API has no report inside hours=1) is a
+  # curl success, so the pipe above logs nothing; the caller's -s check then
+  # fails silently. Say so here.
+  if [[ "$rc" -eq 0 && ! -s "$out" ]]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) METAR: empty response (no report within hours=1; upstream feed stalled?)" >> "$LOG_FILE"
+  fi
+  return "$rc"
 }
 
 fetch_taf() {
@@ -157,7 +164,11 @@ fetch_taf() {
   # nothing downstream parses taf_raw yet.
   curl -fsS "https://aviationweather.gov/api/data/taf?ids=${station}&format=raw" -o "$out" 2>&1 \
     | sed -u "s/^/$(date -u +%Y-%m-%dT%H:%M:%SZ) TAF: /" >> "$LOG_FILE"
-  return "${PIPESTATUS[0]}"
+  local rc="${PIPESTATUS[0]}"
+  if [[ "$rc" -eq 0 && ! -s "$out" ]]; then
+    echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) TAF: empty response (HTTP 2xx, no body)" >> "$LOG_FILE"
+  fi
+  return "$rc"
 }
 
 METAR_STATE="ok"
@@ -201,14 +212,19 @@ if [[ -z "$METAR_TEXT" && -z "$TAF_TEXT" ]]; then
   exit 0
 fi
 
+# A raw file that has never been written (e.g. METAR failing on a cold start while TAF
+# succeeded, or a separate station_model never fetched) would make --rawfile abort under
+# set -e and leave no status.json; /dev/null reads as an empty string instead.
+rawfile_or_null() { if [[ -f "$1" ]]; then printf '%s' "$1"; else printf '/dev/null'; fi; }
+
 jq -n \
   --arg generated_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --arg metar_station "$METAR_STATION" \
   --arg taf_station "$TAF_STATION" \
   --arg station_model "$STATION_MODEL" \
-  --rawfile metar "$RAW_METAR" \
-  --rawfile taf "$RAW_TAF" \
-  --rawfile station_model_raw "$RAW_STATION_MODEL" \
+  --rawfile metar "$(rawfile_or_null "$RAW_METAR")" \
+  --rawfile taf "$(rawfile_or_null "$RAW_TAF")" \
+  --rawfile station_model_raw "$(rawfile_or_null "$RAW_STATION_MODEL")" \
   '{generated_at:$generated_at, stations:{metar:$metar_station, taf:$taf_station, station_model:$station_model}, metar_raw:$metar, taf_raw:$taf, station_model_raw:$station_model_raw}' > "$TMP_DIR/aviation_${PROFILE_ID}_current.json.$$"
 mv -f "$TMP_DIR/aviation_${PROFILE_ID}_current.json.$$" "$CURRENT_JSON"
 

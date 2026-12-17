@@ -190,6 +190,55 @@ just config with nothing behind it yet.
 
 ## Known Quirks / History
 
+### Dec 16, 2026 — Upstream METAR feed stall: HTTP 204, empty body, no log line
+
+**Symptom:** the Doctor/OSA AVIATION row showed `DEGRADED`; `status.json` had
+`metar.state: "error"` with `age_seconds` climbing past 9,900 while `taf.state` stayed `"ok"`.
+`fetch.log` showed nothing new (its last entry was a day old), which made it look like the
+provider wasn't even trying.
+
+**Root cause (upstream, not local):** aviationweather.gov's whole METAR feed stalled — the
+newest report for *every* station tried (KMEM, KJBR, KNQA, KMKL, KORD, KJFK, KATL, KDFW,
+KLAX) was ~2150–2154Z while it was ~0150Z (about 4 hours). `metar?ids=KMEM&format=raw&hours=1`
+(also `hours=2` and `3`) answered **HTTP 204 No Content**; `hours=6` returned the three stale
+reports. This is a different failure shape from the Aug 31 TAF incident: the request is valid
+(no 400), the API simply has nothing inside the window.
+
+**Why it was silent:** `curl -f` treats 204 as success, so the `fetch_metar()` pipe had no
+stderr to tag and logged nothing. The caller's `[[ -s "$TMP_METAR" ]]` presence check then
+failed, set `METAR_STATE="error"`, and left the cached `metar_raw.txt` in place. The envelope
+behaved exactly as designed (`degraded`, cached METAR still served); only the log lacked the
+reason.
+
+**Fix:** none needed for the outage — it self-clears when the feed resumes. `fetch_metar()`
+and `fetch_taf()` now append `METAR: empty response ...` / `TAF: empty response ...` to
+`fetch.log` when curl succeeds but the body is empty, so the next stall is visible in the log.
+Behaviour is otherwise unchanged (still `error`/`degraded`, cache untouched). Verified against
+the live stalled feed using a scratch `GTEX62_CACHE_DIR` with an aged METAR seed: log line
+written for METAR only, `state: "degraded"`, `taf.state: "ok"`.
+
+**Check it yourself** (a body = feed is back, `[204]` = still stalled):
+
+```bash
+curl -sS -w '[%{http_code}]\n' 'https://aviationweather.gov/api/data/metar?ids=KMEM&format=raw&hours=1'
+curl -sS -w '[%{http_code}]\n' 'https://aviationweather.gov/api/data/metar?ids=KORD&format=raw&hours=6'  # newest report age
+```
+
+If other stations are equally old, it is the upstream feed; if only yours is old, check the
+station itself (ASOS outage) before touching the script. `fetch.log` also holds many short
+502/504 `METAR:`/`TAF:` lines from Nov–Dec 2026 — upstream flakiness of the same kind, but
+those clear within one TTL; this one lasted hours.
+
+**Cold-start edge (fixed same day):** with *no* `metar_raw.txt` at all and METAR failing (e.g.
+first run during a feed stall, TAF succeeding), the `--rawfile` read in the `current.json`
+build aborted under `set -e` (`jq: Could not open ...metar_raw.txt`) and no `status.json` was
+written. The same applied to a separate `station_model` that had never been fetched. A small
+`rawfile_or_null` helper now hands `jq` `/dev/null` for any raw file that does not exist, so
+the missing field is an empty string in `current.json`. `status.json` is written as
+`degraded` with that field's `last_ok`/`age_seconds` as `null`. Verified against the live
+stalled feed with an empty scratch cache. The both-empty guard (`"error"`, no `current.json`)
+is unchanged.
+
 ### Sep 24, 2026 — Skip check margin: fresh = under 80% of the TTL
 
 `is_fresh` (per-file, `metar_ttl_sec`/`taf_ttl_sec`) used a strict `age < TTL`, the same shape
