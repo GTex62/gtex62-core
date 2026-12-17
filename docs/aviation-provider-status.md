@@ -192,19 +192,26 @@ just config with nothing behind it yet.
 
 ## Known Quirks / History
 
-### Dec 16, 2026 — Upstream METAR feed stall: HTTP 204, empty body, no log line
+### Dec 16, 2026 — Upstream METAR ingest gap (worldwide, ~4 h): HTTP 204, empty body, no log line
 
 **Symptom:** the Doctor/OSA AVIATION row showed `DEGRADED`; `status.json` had
 `metar.state: "error"` with `age_seconds` climbing past 9,900 while `taf.state` stayed `"ok"`.
 `fetch.log` showed nothing new (its last entry was a day old), which made it look like the
 provider wasn't even trying.
 
-**Root cause (upstream, not local):** aviationweather.gov's whole METAR feed stalled — the
-newest report for *every* station tried (KMEM, KJBR, KNQA, KMKL, KORD, KJFK, KATL, KDFW,
-KLAX) was ~2150–2154Z while it was ~0150Z (about 4 hours). `metar?ids=KMEM&format=raw&hours=1`
-(also `hours=2` and `3`) answered **HTTP 204 No Content**; `hours=6` returned the three stale
-reports. This is a different failure shape from the Aug 31 TAF incident: the request is valid
-(no 400), the API simply has nothing inside the window.
+**Root cause (upstream, not local):** a partial, worldwide METAR ingest gap at aviationweather.gov,
+observations from about 2154Z to 0154Z. AWC's own status data (`/api/info/status`, see "Check it
+yourself") shows METARs ingested per observation hour, all countries, falling from the usual
+9,300–9,700 to about 5,000 (22Z), 3,900 (23Z), 3,900 (00Z) and 3,800 (01Z), then back to full volume at
+02Z. No announcement was posted (`topnews` empty) and the low hours were still low two hours later:
+those reports were not backfilled (KMEM never got its 2254Z, 2354Z or 0054Z).
+Stations were dropped unevenly, not all at once. At 01:50Z the newest report for every station I tried
+(KMEM, KJBR, KNQA, KMKL, KORD, KJFK, KATL, KDFW, KLAX) was ~2150–2154Z, and
+`metar?ids=KMEM&format=raw&hours=1` (also `hours=2` and `3`) answered **HTTP 204 No Content**;
+`hours=6` returned the stale reports. By 02:55Z a 50-airport sample had 39 stations reporting from 0150Z
+on and 11 still at 2151Z (KORD, KJFK, KLGA, KEWR, KCLE, KRDU, KORF, KSAN, KSAT, KPHX, KELP). Third-party
+METAR sites showed it too (they fell back to KLRF, 107 NM from KMEM). This is a different failure shape
+from the Aug 31 TAF incident: the request is valid (no 400), the API simply has nothing inside the window.
 
 **Why it was silent:** `curl -f` treats 204 as success, so the `fetch_metar()` pipe had no
 stderr to tag and logged nothing. The caller's `[[ -s "$TMP_METAR" ]]` presence check then
@@ -219,7 +226,25 @@ Behaviour is otherwise unchanged (still `error`/`degraded`, cache untouched). Ve
 the live stalled feed using a scratch `GTEX62_CACHE_DIR` with an aged METAR seed: log line
 written for METAR only, `state: "degraded"`, `taf.state: "ok"`.
 
-**Check it yourself** (a body = feed is back, `[204]` = still stalled):
+**Recovery:** KMEM's 0154Z report posted after the provider's 02:47Z poll. By the next poll it was
+over an hour old, so `hours=1` returned 204 although the report existed (`hours=2` returned it); a
+report that posts late enough is skipped by the 60-minute window. The 0254Z report posted on time
+(about 03:00Z) and the 03:07:31Z poll fetched it: `status.json` went back to `ok` and OSA's reversed
+time cleared with no action. The window was left at `hours=1`. Widening it to `hours=3` would let a
+two-hour-old METAR count as a successful fetch, so the provider would stop saying `degraded` while the
+display flags it; one poll of delayed recovery was judged the better trade. Reconsider if late posting
+recurs.
+
+**Check it yourself.** First, AWC's own status data (what its `/tools/status/` page loads; the page itself
+is a script-filled shell). The array is unsorted and the first and last hours are partial, so read the
+shape, not exact counts: normal is about 9,300–9,700 per hour, an ingest gap shows as hours far below that.
+
+```bash
+curl -sS https://aviationweather.gov/api/info/status | jq -r '.latestMetar, (.topnews|length|"topnews items: \(.)"), (.metarByHour | sort_by(.[0])[] | "\(.[0])  \(.[1])")'
+```
+
+Then the same question the provider asks (a body = reports are available, `[204]` = none inside the
+last hour):
 
 ```bash
 curl -sS -w '[%{http_code}]\n' 'https://aviationweather.gov/api/data/metar?ids=KMEM&format=raw&hours=1'
@@ -227,7 +252,8 @@ curl -sS -w '[%{http_code}]\n' 'https://aviationweather.gov/api/data/metar?ids=K
 ```
 
 If other stations are equally old, it is the upstream feed; if only yours is old, check the
-station itself (ASOS outage) before touching the script. `fetch.log` also holds many short
+station itself (ASOS outage) before touching the script. A `204` right after the feed recovers can
+also just mean the latest report is a little over an hour old: `hours=2` shows it. `fetch.log` also holds many short
 502/504 `METAR:`/`TAF:` lines from Nov–Dec 2026 — upstream flakiness of the same kind, but
 those clear within one TTL; this one lasted hours.
 
@@ -242,7 +268,7 @@ expired. Details and the override keys are in the OSA repo's `docs/AI_README/TRO
 (METAR / TAF Currency). Nothing about this changes the provider's files or states.
 
 **Cold-start edge (fixed same day):** with *no* `metar_raw.txt` at all and METAR failing (e.g.
-first run during a feed stall, TAF succeeding), the `--rawfile` read in the `current.json`
+first run during an ingest gap, TAF succeeding), the `--rawfile` read in the `current.json`
 build aborted under `set -e` (`jq: Could not open ...metar_raw.txt`) and no `status.json` was
 written. The same applied to a separate `station_model` that had never been fetched. A small
 `rawfile_or_null` helper now hands `jq` `/dev/null` for any raw file that does not exist, so
