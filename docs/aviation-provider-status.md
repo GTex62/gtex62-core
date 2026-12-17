@@ -135,7 +135,9 @@ in that case — see Implementation Status). **Nothing downstream parses `taf_ra
 — confirmed by grep across both `gtex62-core` and `gtex62-sitrep` — so the TAF stuck-data
 incident below went undetected on the display side for 18 days purely because nothing was
 looking at the text's content, only `status.json`'s (then-nonexistent) staleness signal.
-See Remaining Work.
+See Remaining Work. **As of Dec 16, 2026** two consumers do read the text: OSA's `wxr.lua` (the
+METAR/TAF/station-model boxes, and the report times behind its currency flags — see Known Quirks, Dec 16,
+2026) and the AirGradient advisor's `parse_taf`. `gtex62-sitrep` still reads neither field.
 
 ---
 
@@ -228,6 +230,16 @@ If other stations are equally old, it is the upstream feed; if only yours is old
 station itself (ASOS outage) before touching the script. `fetch.log` also holds many short
 502/504 `METAR:`/`TAF:` lines from Nov–Dec 2026 — upstream flakiness of the same kind, but
 those clear within one TTL; this one lasted hours.
+
+**Display side (OSA, same day):** the provider keeps serving the cached text and reporting `age_seconds`;
+deciding what is too old to show is the display's job. OSA's `wxr.lua` now judges the METAR and TAF from the
+time *inside* the report (not file times: `current.json` is rewritten every poll, and `status.json`'s
+`age_seconds` is the last successful fetch, which in this incident was over an hour after the report's own
+time). The METAR time on the `AVT //` line reverses at 90 minutes and the TAF's at 7 hours, `DATA //` reads
+`STALE`, and past 3 hours (METAR) or 12 hours (TAF) the box reads `<ICAO> METAR EXPIRED // LAST hh:mmZ`; the
+Weather Station Model shows dashes with the METAR. A report present but with no readable time is flagged, not
+expired. Details and the override keys are in the OSA repo's `docs/AI_README/TROUBLESHOOTING_MAP.md`
+(METAR / TAF Currency). Nothing about this changes the provider's files or states.
 
 **Cold-start edge (fixed same day):** with *no* `metar_raw.txt` at all and METAR failing (e.g.
 first run during a feed stall, TAF succeeding), the `--rawfile` read in the `current.json`
@@ -333,15 +345,14 @@ station-model/cloud-layer display independent of the primary conditions station.
 
 ## Remaining Work
 
-- [ ] **Nothing downstream parses `taf_raw` yet** (core or SitRep) — confirmed by grep
-      across both repos during the Aug 31, 2026 incident fix. The per-field staleness
-      detection above is provider-side defense; a consumer that actually reads `taf_raw`
-      still doesn't exist.
-- [ ] **WXR-side staleness validation is a separate follow-up, not covered by this doc.**
-      Even with the provider now correctly reporting `degraded`, nothing in
-      `gtex62-sitrep`'s display layer currently reads `status.json`'s `metar`/`taf`
-      sub-objects to surface staleness at render time — that's the next layer of defense
-      against a repeat of the Aug 31 incident, and is out of scope here.
+- [x] **A consumer that reads `taf_raw`** — written Aug 31, 2026 as "none exists (core or
+      SitRep)". Since then OSA's `wxr.lua` reads the text and its issue time, and the AirGradient
+      advisor's `parse_taf` reads the forecast groups (confirmed by grep, Dec 16, 2026). SitRep
+      still does not.
+- [x] **WXR-side staleness validation, OSA** — done Dec 16, 2026 (see Known Quirks): OSA flags
+      and expires a stale METAR/TAF at render time, from the report's own time.
+- [ ] **WXR-side staleness validation, SitRep** — still open: `gtex62-sitrep`'s display layer
+      reads neither `taf_raw`, `metar_raw`, nor `status.json`'s `metar`/`taf` sub-objects.
 - [ ] `[advisories]` config (`advisories_center`, `advisories_ttl_sec`, `radius_nm`) is
       shipped but unimplemented — see Configuration above. SIGMET/AIRMET fetch is the
       likely intended feature; not started.

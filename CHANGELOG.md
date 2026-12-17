@@ -18,6 +18,43 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## 0.23.2 — 2026-12-16
+
+The `aviation` provider says why a METAR or TAF fetch came back empty, and survives a cold start with no METAR cached. Nothing
+else changes: the cache files, states and schemas are as before.
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. The footer reads the version from your own `~/.config/gtex62-core/core.toml`: change its `version`
+line to `"0.23.2"` to show the new one.
+
+### Changed
+
+- `aviation`: when aviationweather.gov answers a METAR or TAF request with no body (HTTP 204: no report inside the window the
+  provider asks for, as in a feed-wide stall), `fetch.log` now gets an `empty response` line tagged `METAR:` or `TAF:`. Before, curl
+  counted the 204 as a success and nothing was logged; the field still went `state: "error"` and the envelope `degraded`, with the
+  cached text served, exactly as now. See `docs/aviation-provider-status.md`, Known Quirks, Dec 16, 2026.
+
+### Fixed
+
+- `aviation`: with no `metar_raw.txt` at all and the METAR fetch failing (a first run during a stall, with the TAF fetched), the
+  `current.json` build aborted on the missing file and no `status.json` was written. A raw file that does not exist now reads as an
+  empty string: `status.json` is written as `degraded` with that field's `last_ok` and `age_seconds` as `null`. The same applied to
+  a separate `station_model` that had never been fetched.
+
+### Related, in the suites
+
+OSA (suite repo) now judges the METAR and TAF from the time inside each report: a time that is 90 minutes (METAR) or 7 hours (TAF)
+out of date is drawn reversed and `DATA //` reads `STALE`, and a report past 3 or 12 hours is replaced by an `EXPIRED` line. It needs
+nothing from this release.
+
+---
+
 ## 0.23.1 — 2026-12-13
 
 ### Upgrading
