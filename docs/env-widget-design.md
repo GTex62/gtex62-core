@@ -179,4 +179,23 @@ within the export's `--min-age`.
 - The advisor does not yet word its verdict by the window state ("close windows" only when they are open). The window state
   is in `history.json`; the advisor does not read it.
 - The plug on-thresholds have no hysteresis. Not needed so far.
-- Whether a running humidifier inflates the indoor PM readings has not been checked against the archive.
+- **A running humidifier does inflate the indoor PM readings, by a very uneven amount (checked 2026-12-18 against the
+  1-minute archive, 09-28 to 12-18).** Plug above 10 W: PM2.5 median 7.3 against 2.8 with it off, PM10 10.0 against 2.7,
+  PM0.3 1,586 against 547 per dL. Nine runs of at least 30 minutes, all at medium output (17.2-17.7 W) except one at max:
+
+  | Run start | Hours on | Days idle before | PM2.5 before | PM2.5, first hours of the run |
+  | --- | --- | --- | --- | --- |
+  | 11-16 17:30 | 8.6 | first | 3.1 | 3.5, 3.7, 3.9 (no effect) |
+  | 11-17 08:51 | 2.7 | 0.3 | 2.7 | 4.4, 6.9, 8.5 (max output) |
+  | 11-17 16:03 | 11.3 | 0.2 | 3.8 | 4.4, 4.3, 4.1 (no effect) |
+  | 11-18 18:17 | 16.9 | 0.6 | 6.9 | 6.9, 7.6, 6.9 (no effect) |
+  | 11-26 19:09 | 7.6 | 7.3 | 0.0 | 6.1, 9.2, 10.5 (windows open 44% of it) |
+  | 11-27 09:58 | 11.2 | 0.3 | 2.6 | 5.0, 6.8, 9.6, 10.0, 14.0 at hour 6 |
+  | 12-17 19:53 | 6.0 | 19.9 | 3.4 | 9.4, 9.6, 8.2 (office door open) |
+  | 12-18 08:59 | 3.0 | 0.3 | 3.1 | 4.6, 17.0, 18.6 (door nearly closed) |
+
+  The three November runs of 11-16 to 11-18 raised the room's humidity (RH to 41-47%) with little or no PM2.5 change;
+  every run from 11-26 on shows a rise, and the last reaches 20+. Same plug wattage, so the output setting is not the
+  explanation. What changed between them is not in the data: tank water age, scale in the unit, the office door. The
+  rise grows through a run in three of the nine (11-17 morning, 11-27, 12-18). Outdoor PM2.5 was not subtracted. The
+  sensor cannot separate mist from mineral residue; a fresh-water run and a distilled-water run are the planned test.

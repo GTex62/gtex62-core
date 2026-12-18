@@ -1125,6 +1125,57 @@ Prompted by the AirGradient firmware (status.json shows 3.7.1 on 2026-11-20; the
 
 ---
 
+### The humidifier, the activity helpers and window state (2026-12-18)
+
+Prompted by a dry spell: indoor RH under 40% for 17 hours (dry skin; the user ranks humidity above the particle reading), outdoor 48 F with a 32 F dew point, the humidifier running, indoor PM2.5 about 17. The verdict was `BRIEF`, reason "Air out briefly (5-10 min): indoor PM2.5 17.2; but outdoor 48F". The only drawback it could name was the outdoor temperature; it did not see that the room was dry, that the outdoor air was drier still, that the humidifier was the likely source of the particles, or whether the windows were already open. Design only, nothing is built.
+
+What changed since the 2026-11-19 section: the helper is no longer tapped "late relative to a daily snapshot". The 30-hour extract reaches this machine within about 5 minutes (since 2026-12-10), and it carries the humidifier plug's watts, the window helper and the two activity helpers (vacuuming, chemical cleaning). The 2026-11-19 caveat that window state "is not a live input" is superseded for the advisor; what remains is the human lag of tapping a helper (minutes) and the 15-minute freshness limit below.
+
+**Inputs.** The newest sample of each, from the extract, each valid while its extract is no more than 15 minutes old (the widget's own limit; older or missing is "unknown" and the advisor behaves as it does today):
+- Humidifier plug watts; "on" above `hum_on_w` (10 W; the same threshold the ENV widget's HUM strip uses).
+- The window helper (on = open).
+- The vacuuming helper, and the time it last went off.
+- The chemical-cleaning helper.
+
+**1. Humidifier on.** The goal while it runs is indoor RH above 40%. Evidence that it raises the particle counts, unevenly (PM2.5 median 7.3 on against 2.8 off; per-run rises from nothing to +14; see `env-widget-design.md`, Open Items) is not evidence that the particles are a hazard.
+- A need list made only of PM2.5 is not a reason to air out while the plug is on. The verdict is `NEUTRAL` and the reason says why: "Indoor PM2.5 17.2, RH 41%: humidifier on, keep windows closed". It does not raise the alert banner (the existing alert visibility rule: only need-based `OPEN`/`BRIEF` and hazard or humidity `CLOSE` show).
+- The hold has a ceiling: above indoor PM2.5 35 (a value to be set; the outdoor hazard line is 35.5) the particles count as a need again, humidifier or not.
+- A CO2 or VOC need is unchanged. `BRIEF`/`OPEN` as before, with the humidifier noted ("humidifier on") so the occupant sees why airing will cost humidity.
+- Outdoor air wetter than indoor air (outdoor dew point at least `dp_margin`, 2 F, above the indoor one) while the plug is on and indoor RH is under 40%: opening would help the humidity, so say so: "outdoor air is wetter".
+- Compare dew points, not RH (the rule the advisor already follows). The 12-18 case shows why: outdoor RH was about 55% against indoor 41.6%, and still outdoor air at a 32 F dew point would pull the room's dew point (41.7 F) down, to roughly 25% RH at 66 F. A statement that "outdoor RH is higher, so open" would have been wrong.
+- If the humidifier's particles turn out to be minerals or tank water (the fresh-water and distilled-water test is pending), the hold stays but matters less. The plug watts are the only signal; the advisor does not try to tell mist from dust.
+
+**2. Window state, wording only.** The verdict class does not change; the words do, from the helper's state:
+- Need present, windows closed: "Air out briefly..." as today.
+- Need present, windows open: no `OPEN`/`BRIEF` banner; the reason says "windows open" (the need is already being met, and the effect takes about 30 minutes, see 2026-11-19).
+- Hazard `CLOSE` (smoke, NWS, storm, rain) with windows open: "Close windows - <event>"; with windows closed: "Keep windows closed - <event>" (no banner needed). Unknown state: today's text. The 29-character alert limit applies.
+- A forgotten tap gives the wrong wording, with low harm.
+
+**3. Activity helpers.**
+- Vacuuming on, and for 15 minutes after it goes off: the PM need is held, since the dust halves in 3 to 4 minutes and reaches baseline about 15 minutes after the vacuum stops (11-20: 205 to 223 W on the humidifier's plug, which the central vacuum was plugged into that afternoon, so the plug watts are not a humidifier signal then; the helper marks it). CO2 and VOC are unchanged.
+- Chemical cleaning on: nothing is suppressed. A VOC need after cleaning is the one the user wants to hear about, and with the windows closed the advisor says to open them. (The carpet foam cleaner added about +85 VOC, back to baseline in about 2 hours.)
+- The ENV Watch Log already marks the tag (`TAGGED`); this adds the use of the same toggles by the advisor.
+
+**4. The door.** Not tracked, and not planned: a helper that must be clicked every time is easy to forget. The user will keep the office door mostly closed while the humidifier runs (an open door defeats the humidifier, and the 12-17 and 12-18 runs showed the same plug, at the same wattage, holding PM2.5 near 9 with the door open and near 18 with it nearly closed (baseline about 3)). A smaller air volume means CO2 climbs faster, so the existing CO2 need (`co2_enter` 1000) is the check on a closed room; CO2 was 557 at the time. A door contact sensor would remove the clicking and is the one possible hardware step, not recommended before the next few days of data.
+
+**5. Dry outdoor air as a drawback (agreed by the user, 2026-12-18).** When indoor RH is under about 40% and the outdoor dew point is at least `dp_margin` below the indoor one, add a soft drawback ("outdoor air is drier") to the verdict. It would soften `OPEN` to `BRIEF`; severe CO2 or VOC would still say `BRIEF`. This is the mirror of the existing "outdoor air is more humid" drawback and needs no new input; it works with the humidifier off as well, and closes part of the gap recorded in "Dry indoor air: no rule for it" (2026-11-14). Not built.
+
+**Scope.** Advisory only, as before: one new weight (humidifier), one wording change (window state), one hold (vacuum) and one soft drawback (dry outdoor air). No rule changes a hazard `CLOSE` into anything softer.
+
+**Acceptance cases to add when built:**
+- Plug 17 W, indoor PM2.5 17, CO2 560, VOC 94, RH 41: `NEUTRAL`, reason names the humidifier.
+- The same with CO2 1100: `BRIEF`/`OPEN` as before, with the humidifier noted.
+- Plug 17 W, PM2.5 40: the particle need returns.
+- Plug 0 W (or extract more than 15 minutes old): today's behavior.
+- Windows open, need present: no `OPEN` banner; hazard `CLOSE` reads "Close windows - ...".
+- Vacuuming off 10 minutes ago, PM2.5 12: held; at 20 minutes: need as normal.
+- Chemical cleaning on, VOC 300: `OPEN`/`BRIEF` as normal.
+- Outdoor 48 F at 55% RH (dew point about 32 F), indoor 66 F at 41.6% (dew point 41.7 F): "outdoor air is drier", not "wetter".
+- Indoor RH 36%, outdoor dew point 10 F below indoor, need is PM2.5 only, humidifier off: `BRIEF` with "outdoor air is drier"; with CO2 1600 the verdict is still `BRIEF`.
+- Indoor RH 45%, outdoor drier: no dry-air drawback.
+
+**Order.** After the fresh-tap-water and distilled-water runs, so the hold's wording reflects what the particles are: window-state wording first, then the humidifier weight, then the dry-outdoor-air drawback, then the vacuum hold.
+
 ## Open Items
 
 - Thresholds are defaults. The DST review (above) found the VOC 250 line, the humidity thresholds and the notice rules sound for this
@@ -1147,7 +1198,7 @@ Prompted by the AirGradient firmware (status.json shows 3.7.1 on 2026-11-20; the
   windows" only when they are actually open, and allow a "windows open while the AC is cooling"
   alert. The engine still has no live Home Assistant access, but since 2026-12-10 the 30-hour extract (provider document) brings
   the window helper and `hvac_action` to this machine within about 5 minutes. The advisor does not read them yet: the wording by
-  window state is not built (see "Window state and how long an opening takes", 2026-11-19, for how late the helper is tapped).
+  window state is not built (see "Window state and how long an opening takes", 2026-11-19, for how late the helper is tapped). The design for the window wording, the humidifier weight and the vacuum hold is in "The humidifier, the activity helpers and window state" (2026-12-18).
 - Outdoor chemical work (cleaning, spraying, painting) next to the windows makes a VOC-driven `OPEN` point the wrong
   way, because the advisor reads only indoor VOC. The 2026-11-03 leaf-blower morning is the first measured case (see the observations). Options (a manual hold, a second sensor, leaving it to the occupant)
   are in the observations; none is built.
