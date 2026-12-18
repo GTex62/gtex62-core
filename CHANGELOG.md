@@ -35,7 +35,7 @@ line to `"0.24.0"` to show the new one.
 - `airgradient`: a `dp_low` remark in `history.json`, `{kind, hours, below}`, for the hours of the last 24 the indoor dew point
   was under `dp_low` (default 45, Fahrenheit like the series), shown when it reaches `dp_low_hours` (default 6). It counts
   minutes in the window the same way as `rh_low`, not a run, and follows it in the list so the two read as a pair. Settings in
-  `[history]` of the airgradient profile. `gtex62-env` 0.2.3 adds the words.
+  `[history]` of the airgradient profile (raise `dp_low` to be told sooner, lower it for later). `gtex62-env` 0.2.3 adds the words.
 
 ---
 

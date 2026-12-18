@@ -155,16 +155,22 @@ and would stripe the bar. `FAN` still shows as text, and the setting is a remark
 - `theme.watch.skip` drops the window, humidifier and heater rows: their strips already show them (the build prompt listed
   them). Removing an entry brings the rows back.
 - Words: `SPIKE`, `STEP UP`, `STEP DN`, `FLAT`, `GAP`, `FILLED`, `TAGGED` (an activity helper such as vacuuming was switched on).
+- `theme.watch.lines` sets the table's lines: `all`, `rows`, `columns`, `border` or `none` (the default). The header and the `KEY`
+  bar are not affected.
 - Facts only. No row names a cause.
 
 ## Remarks
 
 Annotations that do not repeat the header lines, in this order: hours under the humidity line, hours under the dew point line (`DP UNDER 45F FOR 12 H`, in Celsius when the
-weather profile is metric), a bad AirNow forecast, NWS
+weather profile is metric; `dp_low` and `dp_low_hours` in the profile's `[history]` set the bar and the hours, so the line can be
+moved to wherever dry air starts to bother someone), a bad AirNow forecast, NWS
 products the advisor's reason does not already name, rain soon, the highest sustained reading of the last 7 days once it has
 left the 24-hour window, wind, and the thermostat's circulation mode. A line too long for the box wraps at ` // ` first. The box
 holds 6 lines. When the remarks need more, it steps to the next remark every 5 seconds
 (`theme.remarks.scroll_interval_sec`) and wraps around, as Doctor's DCM panel does; nothing moves while they fit.
+
+Each remark starts with a `- ` (`theme.remarks.bullet`) and a line that wraps is indented under its text, so a second line never
+reads as a new remark.
 
 ## Opening ENV
 
