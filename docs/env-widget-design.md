@@ -159,7 +159,8 @@ and would stripe the bar. `FAN` still shows as text, and the setting is a remark
 
 ## Remarks
 
-Annotations that do not repeat the header lines, in this order: hours under the humidity line, a bad AirNow forecast, NWS
+Annotations that do not repeat the header lines, in this order: hours under the humidity line, hours under the dew point line (`DP UNDER 45F FOR 12 H`, in Celsius when the
+weather profile is metric), a bad AirNow forecast, NWS
 products the advisor's reason does not already name, rain soon, the highest sustained reading of the last 7 days once it has
 left the 24-hour window, wind, and the thermostat's circulation mode. A line too long for the box wraps at ` // ` first. The box
 holds 6 lines. When the remarks need more, it steps to the next remark every 5 seconds

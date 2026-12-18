@@ -235,6 +235,13 @@ check("a fill that covers only part of the hole leaves a GAP row, the long hole 
 check("no indoor GAP when HA covered it", not [e for e in d["events"] if e["metric"] == "indoor" and e["t"] > NOW - 1000 * 60])
 kinds = {r["kind"] for r in d["remarks"]}
 check("low humidity remark with its hours", any(r["kind"] == "rh_low" and r["hours"] >= 23 for r in d["remarks"]), str(d["remarks"]))
+check("no dew point remark while the dew point stays above the bar", "dp_low" not in kinds, str(d["remarks"]))
+dry = rows(minutes=range(1400, -1, -1), co2_ppm=500.0, dew_point_f=lambda a: 40.0 if a % 2 else 60.0, humidity_pct=35.0)
+r = hi.build(NOW, dry, [], [], [], [], TRIG)["remarks"]
+check("dew point remark follows the humidity one", [x["kind"] for x in r][:2] == ["rh_low", "dp_low"], str(r))
+check("it counts minutes, not a run: every other minute under the bar is about 11 hours", r[1]["hours"] == 11 and r[1]["below"] == 45, str(r))
+check("dp_low and dp_low_hours are settings", [x["kind"] for x in hi.build(NOW, dry, [], [], [], [], TRIG, cfg={"dp_low_hours": 12})["remarks"]] == ["rh_low"]
+      and [x["kind"] for x in hi.build(NOW, dry, [], [], [], [], TRIG, cfg={"dp_low": 35})["remarks"]] == ["rh_low"])
 ctx = {"aq_forecast": {"aqi": 112, "pollutant": "PM2.5", "day": "tomorrow"}, "wind": {"wind_dir": 240, "wind_kt": 8.0},
        "nws_events": ["Air Quality Alert", "Air Stagnation Advisory"], "rain_min": 40}
 r = hi.build(NOW, engine, ha, [], [], [], TRIG, ctx, reason="Close windows: NWS Air Quality Alert in effect")["remarks"]

@@ -36,6 +36,7 @@ DEFAULTS = dict(
     htr_on_w=100,
     ha_stale_min=20,                # older HA data than this: strip states are unknown
     rh_low=40, rh_low_hours=6,      # remark: hours of the window under this relative humidity
+    dp_low=45, dp_low_hours=6,      # remark: hours of the window under this indoor dew point (Fahrenheit, like the series)
     forecast_min_aqi=101,
     high7d_pm25=25, high7d_voc=400, high7d_co2=1000,   # remark a 7-day high at or above this (0 = never) ...
     high7d_min=5,                                      # ... that held for at least this many minutes
@@ -362,13 +363,18 @@ def week_highs(week, t0, now, cfg):
     return out
 
 
-def remarks(humidity, context, t0, cfg, reason="", highs=(), fan_mode=None):
+def remarks(humidity, context, t0, cfg, reason="", highs=(), fan_mode=None, dew_point=None):
     """Structured annotations that the header lines do not already carry. `context` holds nws_events, aq_forecast,
     rain_min and wind ({wind_dir, wind_kt}); `reason` is the advisor's current reason text."""
     out = []
     low = sum(1 for m, v in humidity.items() if v is not None and m * 60 >= t0 and v < cfg["rh_low"])
     if low // 60 >= cfg["rh_low_hours"]:
         out.append({"kind": "rh_low", "hours": low // 60, "below": cfg["rh_low"]})
+    # the same count as rh_low (minutes in the window under the bar, not necessarily in a row), on the indoor dew point, so
+    # the two read as a pair
+    dry = sum(1 for m, v in (dew_point or {}).items() if v is not None and m * 60 >= t0 and v < cfg["dp_low"])
+    if dry // 60 >= cfg["dp_low_hours"]:
+        out.append({"kind": "dp_low", "hours": dry // 60, "below": cfg["dp_low"]})
     fc = context.get("aq_forecast") or {}
     aqi = _num(fc.get("aqi"))
     if fc and (fc.get("action_day") or (aqi is not None and aqi >= cfg["forecast_min_aqi"])):
@@ -453,7 +459,7 @@ def build(now, engine, ha, weather, air_pm, tags, triggers, context=None, cfg=No
         "outdoor": outdoor, "outdoor_now": outdoor_now,
         "strips": strips, "events": found,
         "remarks": remarks(indoor["humidity_pct"], context, t0, c, reason, week_highs(week or {}, t0, now, c),
-                           None if stale else fan_mode),
+                           None if stale else fan_mode, indoor["dew_point_f"]),
     }
 
 

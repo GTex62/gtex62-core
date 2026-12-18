@@ -404,7 +404,7 @@ OSA's reads of `status.json` stay light. A failure is logged and leaves `status.
 | `ha_as_of`, `ha_stale` | Time of the newest Home Assistant row; older than `ha_stale_min` |
 | `strips.<win,hum,htr,hvac>` | `bins` (`1` on at any time in the bin, `0` off, `-` unknown), `state`, and `watts` for the plugs |
 | `events` | Ranked Watch Log candidates: `t`, `metric`, `kind`, `score`, `keep`, and `from`/`to` or `minutes` |
-| `remarks` | Structured annotations (`rh_low`, `aq_forecast`, `nws`, `rain`, `high7d`, `wind`, `hvac_circ`); the display owns the words |
+| `remarks` | Structured annotations (`rh_low`, `dp_low`, `aq_forecast`, `nws`, `rain`, `high7d`, `wind`, `hvac_circ`); the display owns the words |
 
 **Sources**, the first one named winning: indoor from the engine's input logs, then the Home Assistant export for the minutes the
 engine was not running; outdoor temperature and dew point from the input logs (rows with fresh weather only), then Home
@@ -412,7 +412,7 @@ Assistant's weather entity; outdoor PM from the input logs, then the air provide
 setting from Home Assistant. Wherever the export is named, the 30-hour extract adds what the export does not have yet and never
 replaces a value it has.
 
-**Settings** (`[history]`, defaults): `hum_on_w` 5, `htr_on_w` 100, `ha_stale_min` 20, `rh_low` 40 and `rh_low_hours` 6,
+**Settings** (`[history]`, defaults): `hum_on_w` 5, `htr_on_w` 100, `ha_stale_min` 20, `rh_low` 40 and `rh_low_hours` 6, `dp_low` 45 (Fahrenheit, as the series) and `dp_low_hours` 6,
 `forecast_min_aqi` 101, `high7d_pm25` 25, `high7d_voc` 400, `high7d_co2` 1000 (0 = never) and `high7d_min` 5.
 
 ### Events

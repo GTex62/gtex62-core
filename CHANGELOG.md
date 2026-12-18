@@ -18,6 +18,27 @@ this file and has not been backfilled — see each domain's own
 
 ---
 
+## 0.24.0 — 2026-12-18
+
+### Upgrading
+
+```bash
+cd ~/.config/conky/gtex62-core
+git pull
+```
+
+Then restart your suite. The footer reads the version from your own `~/.config/gtex62-core/core.toml`: change its `version`
+line to `"0.24.0"` to show the new one.
+
+### Added
+
+- `airgradient`: a `dp_low` remark in `history.json`, `{kind, hours, below}`, for the hours of the last 24 the indoor dew point
+  was under `dp_low` (default 45, Fahrenheit like the series), shown when it reaches `dp_low_hours` (default 6). It counts
+  minutes in the window the same way as `rh_low`, not a run, and follows it in the list so the two read as a pair. Settings in
+  `[history]` of the airgradient profile. `gtex62-env` 0.2.3 adds the words.
+
+---
+
 ## 0.23.2 — 2026-12-16
 
 The `aviation` provider says why a METAR or TAF fetch came back empty, and survives a cold start with no METAR cached. Nothing
