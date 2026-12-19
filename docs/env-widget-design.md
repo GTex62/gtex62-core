@@ -203,6 +203,6 @@ within the export's `--min-age`.
 
   The three November runs of 11-16 to 11-18 raised the room's humidity (RH to 41-47%) with little or no PM2.5 change;
   every run from 11-26 on shows a rise, and the last reaches 20+. Same plug wattage, so the output setting is not the
-  explanation. What changed between them is not in the data: tank water age, scale in the unit, the office door. The
+  explanation. What changed between them is not in the data: tank water age or scale in the unit. The office door is not the explanation: it was fully open in every run except 12-18 (the user, 2026-12-18), so the November and late-November runs differ with the door the same. The door does explain 12-18's higher level (PM2.5 13 to 19 with the door nearly closed, against 6 to 13 on 12-17 at the same wattage). The
   rise grows through a run in three of the nine (11-17 morning, 11-27, 12-18). Outdoor PM2.5 was not subtracted. The
   sensor cannot separate mist from mineral residue; a fresh-water run and a distilled-water run are the planned test.

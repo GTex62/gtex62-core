@@ -103,6 +103,9 @@ learning window before exposing the index values via the API).
   against `pm02Compensated` 3.90 (raw `pm02` 5.83), read seconds apart.
 - **Consequence:** PM1 and PM10 are uncorrected, so PM2.5 can read below PM1, and PM10 can
   read below PM2.5. Display them as reported; do not enforce ordering.
+- **The unit's own screen shows the raw `pm02`**, so it reads higher than Home Assistant, the engine and the ENV table. On
+  2026-12-18, with a humidifier running at 41% RH: raw 28.5 on the screen against `pm02Compensated` 17.2 (0.524 x 28.5 - 0.0862 x 41.0 + 5.75),
+  with PM10 at 30. A mismatch between the screen and the widget is this correction, not a fault.
 - **Units:** `atmp` is Celsius whatever the device's display unit is set to (the device config has
   `temperatureUnit: "f"`, and `atmp` still read 23.97 against a room at about 75 F). Convert in the
   engine.
